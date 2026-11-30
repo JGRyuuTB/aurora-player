@@ -98,10 +98,10 @@ class _PlayerPageState extends State<PlayerPage> {
           final floating = fs || app.floatingBar;
 
           final stage = AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
+            duration: fs ? Duration.zero : const Duration(milliseconds: 180),
             color: hasVideo ? Colors.black : cs.surfaceContainerLow,
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 350),
+              duration: const Duration(milliseconds: 120),
               child: hasVideo
                   ? KeyedSubtree(
                       key: const ValueKey('video'), child: _video(context))

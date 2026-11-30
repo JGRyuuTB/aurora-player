@@ -75,6 +75,7 @@ class AppState extends ChangeNotifier {
         (_prefs.getInt('palette') ?? 0).clamp(0, kPalette.length - 1).toInt();
     useSystemAccent = _prefs.getBool('systemAccent') ?? true;
     showPlaylist = _prefs.getBool('showPlaylist') ?? false;
+    libraryEnabled = _prefs.getBool('libraryEnabled') ?? true;
     recursiveFolderScan = _prefs.getBool('recursiveFolderScan') ?? true;
     rememberPlaylist = _prefs.getBool('rememberPlaylist') ?? true;
     resumePlayback = _prefs.getBool('resumePlayback') ?? false;
@@ -155,6 +156,7 @@ class AppState extends ChangeNotifier {
 
   // Interfaz
   bool showPlaylist = false;
+  late bool libraryEnabled;
   late bool separateSeek;
 
   /// true: barra flotante sobre el video; false: barra fija bajo el video.
@@ -511,6 +513,12 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> toggleFullscreen() => setFullscreen(!fullscreen);
+
+  void setLibraryEnabled(bool v) {
+    libraryEnabled = v;
+    _prefs.setBool('libraryEnabled', v);
+    notifyListeners();
+  }
 
   void setRecursiveFolderScan(bool v) {
     recursiveFolderScan = v;

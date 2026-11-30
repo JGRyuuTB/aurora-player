@@ -466,6 +466,13 @@ class SettingsPage extends StatelessWidget {
                     const SizedBox(height: 8),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
+                      title: const Text('Mostrar la biblioteca multimedia'),
+                      subtitle: const Text('Activa la vista de carátulas y colecciones desde el menú Biblioteca.'),
+                      value: app.libraryEnabled,
+                      onChanged: app.setLibraryEnabled,
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
                       title: const Text('Buscar también en subcarpetas'),
                       subtitle: const Text(
                         'Al abrir una carpeta, incluye sus subcarpetas. Puede tardar más en unidades grandes.',
