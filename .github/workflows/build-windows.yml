@@ -42,6 +42,47 @@ jobs:
       - name: Dependencias
         run: flutter pub get
 
+      # Descarga mpv antes de CMake con reintentos y valida el MD5 esperado.
+      # Así evitamos que una descarga parcial/caché corrupta rompa la configuración.
+      - name: Descargar y verificar libmpv (Windows x64)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = 'build\\windows\\x64'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $archive = Join-Path $dir 'mpv-dev-x86_64-20230924-git-652a1dd.7z'
+          $url = 'https://github.com/media-kit/libmpv-win32-video-build/releases/download/2023-09-24/mpv-dev-x86_64-20230924-git-652a1dd.7z'
+          $expected = 'a832ef24b3a6ff97cd2560b5b9d04cd8'
+          Remove-Item $archive -Force -ErrorAction SilentlyContinue
+          Remove-Item (Join-Path $dir 'libmpv') -Recurse -Force -ErrorAction SilentlyContinue
+
+          $verified = $false
+          for ($attempt = 1; $attempt -le 5; $attempt++) {
+            try {
+              Write-Host "Descargando libmpv (intento $attempt/5)..."
+              & curl.exe --fail --location --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 --output $archive $url
+              if ($LASTEXITCODE -ne 0) { throw "curl terminó con código $LASTEXITCODE" }
+
+              $actual = (Get-FileHash -Path $archive -Algorithm MD5).Hash.ToLowerInvariant()
+              if ($actual -eq $expected) {
+                Write-Host "MD5 correcto: $actual"
+                $verified = $true
+                break
+              }
+
+              Remove-Item $archive -Force -ErrorAction SilentlyContinue
+              throw "MD5 incorrecto. Esperado: $expected; recibido: $actual"
+            }
+            catch {
+              Write-Warning $_
+              if ($attempt -lt 5) { Start-Sleep -Seconds 3 }
+            }
+          }
+
+          if (-not $verified) {
+            throw 'No se pudo descargar libmpv con integridad verificada después de 5 intentos.'
+          }
+
       - name: Compilar (release)
         run: flutter build windows --release
 
