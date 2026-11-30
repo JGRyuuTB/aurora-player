@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../updater.dart';
 import '../widgets/m3_widgets.dart';
 
 const _shortcuts = <(String, String)>[
@@ -26,7 +27,7 @@ const _shortcuts = <(String, String)>[
   ('Ctrl + Q', 'Salir'),
 ];
 
-Future<void> _animatedDialog(BuildContext context, Widget child) {
+Future<void> showXlcDialog(BuildContext context, Widget child) {
   return showGeneralDialog<void>(
     context: context,
     barrierDismissible: true,
@@ -56,7 +57,7 @@ Future<void> _animatedDialog(BuildContext context, Widget child) {
   );
 }
 
-Widget _dialogShell(
+Widget xlcDialogShell(
     BuildContext context, String title, IconData icon, Widget body,
     {double width = 700, double height = 620}) {
   final cs = Theme.of(context).colorScheme;
@@ -94,10 +95,10 @@ Widget _dialogShell(
 }
 
 Future<void> showSettingsDialog(BuildContext context, AppState app) {
-  return _animatedDialog(
+  return showXlcDialog(
     context,
     Builder(
-      builder: (context) => _dialogShell(
+      builder: (context) => xlcDialogShell(
         context,
         'Preferencias',
         Icons.tune_rounded,
@@ -108,10 +109,10 @@ Future<void> showSettingsDialog(BuildContext context, AppState app) {
 }
 
 Future<void> showShortcutsDialog(BuildContext context) {
-  return _animatedDialog(
+  return showXlcDialog(
     context,
     Builder(
-      builder: (context) => _dialogShell(
+      builder: (context) => xlcDialogShell(
         context,
         'Atajos de teclado',
         Icons.keyboard_rounded,
@@ -311,6 +312,42 @@ class SettingsPage extends StatelessWidget {
               ),
             ),
             Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Actualizaciones', style: tt.titleMedium),
+                    const SizedBox(height: 4),
+                    ListenableBuilder(
+                      listenable: app.updater,
+                      builder: (context, _) => Text(
+                        app.updater.currentVersion.isEmpty
+                            ? 'XLC M3 Player'
+                            : 'XLC M3 Player · versión ${app.updater.currentVersion}',
+                        style: tt.bodyMedium
+                            ?.copyWith(color: cs.onSurfaceVariant),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.tonalIcon(
+                      onPressed: () => showUpdateDialog(context, app),
+                      icon: const Icon(Icons.system_update_alt_rounded),
+                      label: const Text('Buscar actualizaciones'),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Buscar al iniciar'),
+                      subtitle: const Text(
+                          'Avisa cuando haya una versión nueva en GitHub.'),
+                      value: app.autoUpdate,
+                      onChanged: app.setAutoUpdate,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Card(
               child: ListTile(
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
@@ -326,13 +363,13 @@ class SettingsPage extends StatelessWidget {
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
                 leading: const Icon(Icons.info_outline_rounded),
-                title: const Text('Acerca de Aurora Player'),
+                title: const Text('Acerca de XLC M3 Player'),
                 subtitle: const Text('Flutter · Material 3 · libmpv (media_kit)'),
                 onTap: () => showAboutDialog(
                   context: context,
-                  applicationName: 'Aurora Player',
-                  applicationVersion: '1.1.0',
-                  applicationIcon: const Icon(Icons.movie_creation_rounded),
+                  applicationName: 'XLC M3 Player',
+                  applicationVersion: app.updater.currentVersion,
+                  applicationIcon: const XlcLogo(size: 48),
                 ),
               ),
             ),
@@ -350,6 +387,203 @@ class SettingsPage extends StatelessWidget {
                   ),
                 ),
             ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+
+// ───────────────────────── Actualizaciones ─────────────────────────
+
+Future<void> showUpdateDialog(BuildContext context, AppState app,
+    {bool check = true}) {
+  final st = app.updater.status;
+  if (check &&
+      st != UpdateStatus.available &&
+      st != UpdateStatus.downloading) {
+    app.updater.check();
+  }
+  return showXlcDialog(
+    context,
+    Builder(
+      builder: (context) => xlcDialogShell(
+        context,
+        'Actualizaciones',
+        Icons.system_update_alt_rounded,
+        UpdatePanel(app: app),
+        width: 520,
+        height: 460,
+      ),
+    ),
+  );
+}
+
+class UpdatePanel extends StatelessWidget {
+  const UpdatePanel({super.key, required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final u = app.updater;
+    return ColoredBox(
+      color: cs.surfaceContainerLow,
+      child: ListenableBuilder(
+        listenable: u,
+        builder: (context, _) {
+          late final Widget content;
+          switch (u.status) {
+            case UpdateStatus.idle:
+            case UpdateStatus.checking:
+              content = Column(
+                key: const ValueKey('checking'),
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const XlcLogo(size: 72),
+                  const SizedBox(height: 20),
+                  Text('Buscando actualizaciones…', style: tt.titleMedium),
+                  const SizedBox(height: 16),
+                  const SizedBox(width: 260, child: M3LinearProgress()),
+                ],
+              );
+            case UpdateStatus.upToDate:
+              content = Column(
+                key: const ValueKey('ok'),
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.check_circle_rounded, size: 64, color: cs.primary),
+                  const SizedBox(height: 16),
+                  Text('Estás al día', style: tt.titleLarge),
+                  const SizedBox(height: 6),
+                  Text('Versión ${u.currentVersion}',
+                      style: tt.bodyMedium
+                          ?.copyWith(color: cs.onSurfaceVariant)),
+                  const SizedBox(height: 20),
+                  OutlinedButton.icon(
+                    onPressed: u.check,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Buscar de nuevo'),
+                  ),
+                ],
+              );
+            case UpdateStatus.available:
+              content = Column(
+                key: const ValueKey('available'),
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.new_releases_rounded,
+                          size: 36, color: cs.primary),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Nueva versión ${u.latestVersion}',
+                                style: tt.titleLarge),
+                            Text('Tienes la ${u.currentVersion}',
+                                style: tt.bodyMedium?.copyWith(
+                                    color: cs.onSurfaceVariant)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (u.notes != null && u.notes!.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    Flexible(
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: cs.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: SingleChildScrollView(
+                            child: SelectableText(u.notes!)),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: u.downloadAndInstall,
+                        icon: const Icon(Icons.download_rounded),
+                        label: const Text('Descargar e instalar'),
+                      ),
+                      TextButton(
+                        onPressed: u.openReleasePage,
+                        child: const Text('Ver en GitHub'),
+                      ),
+                    ],
+                  ),
+                ],
+              );
+            case UpdateStatus.downloading:
+              content = Column(
+                key: const ValueKey('downloading'),
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.downloading_rounded, size: 56, color: cs.primary),
+                  const SizedBox(height: 16),
+                  Text('Descargando ${u.latestVersion}…',
+                      style: tt.titleMedium),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                      width: 300,
+                      child: M3LinearProgress(value: u.progress)),
+                  const SizedBox(height: 8),
+                  Text('${(u.progress * 100).round()} %',
+                      style: tt.labelLarge
+                          ?.copyWith(color: cs.onSurfaceVariant)),
+                  const SizedBox(height: 8),
+                  Text('La app se cerrará y se reabrirá al terminar.',
+                      style: tt.bodySmall
+                          ?.copyWith(color: cs.onSurfaceVariant)),
+                ],
+              );
+            case UpdateStatus.error:
+              content = Column(
+                key: const ValueKey('error'),
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.error_outline_rounded, size: 56, color: cs.error),
+                  const SizedBox(height: 16),
+                  Text(u.error ?? 'Ocurrió un error',
+                      textAlign: TextAlign.center, style: tt.bodyMedium),
+                  const SizedBox(height: 20),
+                  FilledButton.tonalIcon(
+                    onPressed: u.check,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Reintentar'),
+                  ),
+                ],
+              );
+          }
+          return Padding(
+            padding: const EdgeInsets.all(28),
+            child: Center(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 300),
+                switchInCurve: Curves.easeOutCubic,
+                transitionBuilder: (c, a) => FadeTransition(
+                  opacity: a,
+                  child: ScaleTransition(
+                    scale: Tween<double>(begin: 0.96, end: 1).animate(a),
+                    child: c,
+                  ),
+                ),
+                child: content,
+              ),
+            ),
           );
         },
       ),

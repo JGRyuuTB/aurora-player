@@ -9,47 +9,64 @@ import 'app_state.dart';
 import 'pages/player_page.dart';
 import 'pages/playlist_panel.dart';
 import 'pages/settings_page.dart';
-import 'widgets/aurora_menu_bar.dart';
+import 'widgets/xlc_menu_bar.dart';
+
+/// Lee el acento de Windows ANTES del primer frame y lo guarda en caché,
+/// así la app arranca ya con su color definitivo (sin parpadeos).
+Future<Color?> _loadAccent(SharedPreferences prefs) async {
+  try {
+    final accent = await DynamicColorPlugin.getAccentColor()
+        .timeout(const Duration(milliseconds: 500));
+    if (accent != null) {
+      await prefs.setInt('accent', accent.value);
+      return accent;
+    }
+  } catch (_) {}
+  final cached = prefs.getInt('accent');
+  return cached != null ? Color(cached) : null;
+}
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  final prefs = await SharedPreferences.getInstance();
+  final accent = await _loadAccent(prefs);
   await windowManager.ensureInitialized();
 
-  const options = WindowOptions(
-    size: Size(1180, 720),
-    minimumSize: Size(900, 560),
-    center: true,
-    title: 'Aurora Player',
+  // La ventana se mantiene oculta hasta que el primer frame esté dibujado.
+  await windowManager.waitUntilReadyToShow(
+    const WindowOptions(
+      size: Size(1180, 720),
+      minimumSize: Size(900, 560),
+      center: true,
+      title: 'XLC M3 Player',
+    ),
+    () async {},
   );
-  await windowManager.waitUntilReadyToShow(options, () async {
+
+  final state = AppState(prefs, accent);
+  runApp(XlcApp(state: state));
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
     await windowManager.show();
     await windowManager.focus();
   });
 
-  final prefs = await SharedPreferences.getInstance();
-  final state = AppState(prefs);
-  runApp(AuroraApp(state: state));
-
+  state.checkUpdatesOnStart();
   // "Abrir con" desde el Explorador de Windows: los argumentos son rutas.
-  if (args.isNotEmpty) await state.openFiles(args);
+  if (args.isNotEmpty) state.openFiles(args);
 }
 
-class AuroraApp extends StatelessWidget {
-  const AuroraApp({super.key, required this.state});
+class XlcApp extends StatelessWidget {
+  const XlcApp({super.key, required this.state});
   final AppState state;
 
   @override
   Widget build(BuildContext context) {
-    return DynamicColorBuilder(
-      builder: (lightDynamic, darkDynamic) {
-        return ListenableBuilder(
+    return ListenableBuilder(
           listenable: state,
           builder: (context, _) {
-            ColorScheme scheme(Brightness b, ColorScheme? dynamic) {
-              if (state.useSystemAccent && dynamic != null) return dynamic;
-              return ColorScheme.fromSeed(seedColor: state.seed, brightness: b);
-            }
+            ColorScheme scheme(Brightness b) =>
+                ColorScheme.fromSeed(seedColor: state.seed, brightness: b);
 
             ThemeData theme(ColorScheme cs) {
               final menuShape = RoundedRectangleBorder(
@@ -116,17 +133,16 @@ class AuroraApp extends StatelessWidget {
             }
 
             return MaterialApp(
-              title: 'Aurora Player',
+              title: 'XLC M3 Player',
               debugShowCheckedModeBanner: false,
               scaffoldMessengerKey: state.messengerKey,
+              navigatorKey: state.navigatorKey,
               themeMode: state.themeMode,
-              theme: theme(scheme(Brightness.light, lightDynamic)),
-              darkTheme: theme(scheme(Brightness.dark, darkDynamic)),
+              theme: theme(scheme(Brightness.light)),
+              darkTheme: theme(scheme(Brightness.dark)),
               home: Shell(app: state),
             );
           },
-        );
-      },
     );
   }
 }
@@ -199,7 +215,7 @@ class Shell extends StatelessWidget {
                     curve: Curves.easeOutCubic,
                     alignment: Alignment.topCenter,
                     child: showMenu
-                        ? AuroraMenuBar(app: app)
+                        ? XlcMenuBar(app: app)
                         : const SizedBox(width: double.infinity),
                   ),
                   Expanded(

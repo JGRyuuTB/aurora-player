@@ -3,10 +3,11 @@ import 'package:window_manager/window_manager.dart';
 
 import '../app_state.dart';
 import '../pages/settings_page.dart';
+import 'm3_widgets.dart';
 
 /// Barra de menús al estilo VLC, con componentes Material 3.
-class AuroraMenuBar extends StatelessWidget {
-  const AuroraMenuBar({super.key, required this.app});
+class XlcMenuBar extends StatelessWidget {
+  const XlcMenuBar({super.key, required this.app});
   final AppState app;
 
   Widget _item(
@@ -207,11 +208,11 @@ class AuroraMenuBar extends StatelessWidget {
                   _div,
                   _item(context,
                       label: switch (app.repeat) {
-                        AuroraRepeat.none => 'Repetir: desactivado',
-                        AuroraRepeat.all => 'Repetir: toda la lista',
-                        AuroraRepeat.one => 'Repetir: este elemento',
+                        XlcRepeat.none => 'Repetir: desactivado',
+                        XlcRepeat.all => 'Repetir: toda la lista',
+                        XlcRepeat.one => 'Repetir: este elemento',
                       },
-                      icon: app.repeat == AuroraRepeat.one
+                      icon: app.repeat == XlcRepeat.one
                           ? Icons.repeat_one_rounded
                           : Icons.repeat_rounded,
                       shortcut: 'L',
@@ -350,14 +351,17 @@ class AuroraMenuBar extends StatelessWidget {
                       icon: Icons.keyboard_rounded,
                       onPressed: () => showShortcutsDialog(context)),
                   _item(context,
-                      label: 'Acerca de Aurora Player',
+                      label: 'Buscar actualizaciones…',
+                      icon: Icons.system_update_alt_rounded,
+                      onPressed: () => showUpdateDialog(context, app)),
+                  _item(context,
+                      label: 'Acerca de XLC M3 Player',
                       icon: Icons.info_outline_rounded,
                       onPressed: () => showAboutDialog(
                             context: context,
-                            applicationName: 'Aurora Player',
-                            applicationVersion: '1.1.0',
-                            applicationIcon:
-                                const Icon(Icons.movie_creation_rounded),
+                            applicationName: 'XLC M3 Player',
+                            applicationVersion: app.updater.currentVersion,
+                            applicationIcon: const XlcLogo(size: 48),
                           )),
                 ],
                 child: const Text('Ayuda'),

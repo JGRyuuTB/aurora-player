@@ -184,7 +184,7 @@ class _PlayerPageState extends State<PlayerPage> {
               FadeSlideIn(
                 index: 1,
                 from: const Offset(0, 20),
-                child: Text('Aurora Player', style: tt.headlineMedium),
+                child: Text('XLC M3 Player', style: tt.headlineMedium),
               ),
               const SizedBox(height: 8),
               FadeSlideIn(
@@ -601,89 +601,215 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
+  List<Widget> _spaced(List<Widget> items, double gap) => [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) SizedBox(width: gap),
+          items[i],
+        ],
+      ];
+
   Widget _buttons(BuildContext context, double w) {
     // 0 = completo, 1 = medio, 2 = compacto
-    final tier = w >= 860 ? 0 : (w >= 700 ? 1 : 2);
+    final tier = w >= 980 ? 0 : (w >= 720 ? 1 : 2);
     final fs = app.fullscreen;
 
-    return Row(
-      children: [
-        StreamBuilder<bool>(
-          stream: p.stream.playing,
-          initialData: p.state.playing,
-          builder: (_, s) {
-            final playing = s.data ?? false;
-            return MorphPlayButton(
-              playing: playing,
-              tooltip: playing ? 'Pausa (Espacio)' : 'Reproducir (Espacio)',
-              onPressed: app.togglePlay,
+    final transport = <Widget>[
+      StreamBuilder<bool>(
+        stream: p.stream.playing,
+        initialData: p.state.playing,
+        builder: (_, s) {
+          final playing = s.data ?? false;
+          return MorphPlayButton(
+            playing: playing,
+            tooltip: playing ? 'Pausa (Espacio)' : 'Reproducir (Espacio)',
+            onPressed: app.togglePlay,
+          );
+        },
+      ),
+      IconButton(
+        tooltip: 'Anterior (P)',
+        icon: const Icon(Icons.skip_previous_rounded),
+        onPressed: app.previous,
+      ),
+      IconButton(
+        tooltip: 'Detener (S)',
+        icon: const Icon(Icons.stop_rounded),
+        onPressed: app.stop,
+      ),
+      IconButton(
+        tooltip: 'Siguiente (N)',
+        icon: const Icon(Icons.skip_next_rounded),
+        onPressed: app.next,
+      ),
+    ];
+
+    final tools = <Widget>[
+      IconButton.filledTonal(
+        tooltip:
+            fs ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa (F)',
+        icon: swapIcon(
+            fs ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded),
+        onPressed: app.toggleFullscreen,
+      ),
+      IconButton.filledTonal(
+        tooltip: 'Lista de reproducción (Ctrl+L)',
+        isSelected: app.showPlaylist,
+        icon: const Icon(Icons.queue_music_outlined),
+        selectedIcon: const Icon(Icons.queue_music_rounded),
+        onPressed: () => app.setShowPlaylist(!app.showPlaylist),
+      ),
+      IconButton.outlined(
+        tooltip: switch (app.repeat) {
+          XlcRepeat.none => 'Repetir: desactivado (L)',
+          XlcRepeat.all => 'Repetir: toda la lista (L)',
+          XlcRepeat.one => 'Repetir: este elemento (L)',
+        },
+        isSelected: app.repeat != XlcRepeat.none,
+        icon: swapIcon(app.repeat == XlcRepeat.one
+            ? Icons.repeat_one_rounded
+            : Icons.repeat_rounded),
+        selectedIcon: swapIcon(app.repeat == XlcRepeat.one
+            ? Icons.repeat_one_rounded
+            : Icons.repeat_rounded),
+        onPressed: app.cycleRepeat,
+      ),
+      IconButton.filledTonal(
+        tooltip: 'Aleatorio (R)',
+        isSelected: app.shuffle,
+        icon: const Icon(Icons.shuffle_rounded),
+        selectedIcon: const Icon(Icons.shuffle_on_rounded),
+        onPressed: app.toggleShuffle,
+      ),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        children: [
+          // Transporte: el botón principal respira un poco más que el resto.
+          transport.first,
+          const SizedBox(width: 14),
+          ..._spaced(transport.sublist(1), 8),
+          if (tier <= 1) ...[
+            const SizedBox(width: 24),
+            ..._spaced(tools, 8),
+          ],
+          const Spacer(),
+          if (tier == 2) ...[
+            // Modo compacto: las herramientas se agrupan en un solo menú.
+            _moreMenu(),
+            const SizedBox(width: 12),
+          ] else ...[
+            ..._spaced([
+              _speedMenu(compact: tier == 1),
+              if (tier == 0) _tracksMenu(subtitle: true),
+              if (tier == 0) _tracksMenu(subtitle: false),
+            ], 8),
+            const SizedBox(width: 16),
+          ],
+          _volume(tier),
+        ],
+      ),
+    );
+  }
+
+  /// Menú "más opciones" (solo en modo compacto).
+  Widget _moreMenu() {
+    return StreamBuilder<Track>(
+      stream: p.stream.track,
+      initialData: p.state.track,
+      builder: (_, __) {
+        final fs = app.fullscreen;
+        final rate = p.state.rate;
+        final audio = app.audioEntries();
+        final subs = app.subtitleEntries();
+        Widget check(bool v) => v
+            ? const Icon(Icons.check_rounded, size: 18)
+            : const SizedBox(width: 18);
+        MenuItemButton entry(TrackEntry e) => MenuItemButton(
+              leadingIcon: check(e.selected),
+              onPressed: e.onTap,
+              child: Text(e.label),
             );
-          },
-        ),
-        const SizedBox(width: 6),
-        IconButton(
-          tooltip: 'Anterior (P)',
-          icon: const Icon(Icons.skip_previous_rounded),
-          onPressed: app.previous,
-        ),
-        IconButton(
-          tooltip: 'Detener (S)',
-          icon: const Icon(Icons.stop_rounded),
-          onPressed: app.stop,
-        ),
-        IconButton(
-          tooltip: 'Siguiente (N)',
-          icon: const Icon(Icons.skip_next_rounded),
-          onPressed: app.next,
-        ),
-        const SizedBox(width: 8),
-        IconButton.filledTonal(
-          tooltip: fs ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa (F)',
-          icon: swapIcon(
-              fs ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded),
-          onPressed: app.toggleFullscreen,
-        ),
-        IconButton.filledTonal(
-          tooltip: 'Lista de reproducción (Ctrl+L)',
-          isSelected: app.showPlaylist,
-          icon: const Icon(Icons.queue_music_outlined),
-          selectedIcon: const Icon(Icons.queue_music_rounded),
-          onPressed: () => app.setShowPlaylist(!app.showPlaylist),
-        ),
-        if (tier <= 1) ...[
-          IconButton.outlined(
-            tooltip: switch (app.repeat) {
-              AuroraRepeat.none => 'Repetir: desactivado (L)',
-              AuroraRepeat.all => 'Repetir: toda la lista (L)',
-              AuroraRepeat.one => 'Repetir: este elemento (L)',
-            },
-            isSelected: app.repeat != AuroraRepeat.none,
-            icon: swapIcon(app.repeat == AuroraRepeat.one
-                ? Icons.repeat_one_rounded
-                : Icons.repeat_rounded),
-            selectedIcon: swapIcon(app.repeat == AuroraRepeat.one
-                ? Icons.repeat_one_rounded
-                : Icons.repeat_rounded),
-            onPressed: app.cycleRepeat,
+        return MenuAnchor(
+          menuChildren: [
+            MenuItemButton(
+              leadingIcon: Icon(
+                  fs ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+                  size: 18),
+              onPressed: app.toggleFullscreen,
+              child: Text(fs ? 'Salir de pantalla completa' : 'Pantalla completa'),
+            ),
+            MenuItemButton(
+              leadingIcon: check(app.showPlaylist),
+              onPressed: () => app.setShowPlaylist(!app.showPlaylist),
+              child: const Text('Lista de reproducción'),
+            ),
+            MenuItemButton(
+              leadingIcon: Icon(
+                  app.repeat == XlcRepeat.one
+                      ? Icons.repeat_one_rounded
+                      : Icons.repeat_rounded,
+                  size: 18),
+              onPressed: app.cycleRepeat,
+              child: Text(switch (app.repeat) {
+                XlcRepeat.none => 'Repetir: desactivado',
+                XlcRepeat.all => 'Repetir: toda la lista',
+                XlcRepeat.one => 'Repetir: este elemento',
+              }),
+            ),
+            MenuItemButton(
+              leadingIcon: check(app.shuffle),
+              onPressed: app.toggleShuffle,
+              child: const Text('Aleatorio'),
+            ),
+            const Divider(height: 8, indent: 12, endIndent: 12),
+            SubmenuButton(
+              leadingIcon: const Icon(Icons.speed_rounded, size: 18),
+              menuChildren: [
+                for (final r in kSpeeds)
+                  MenuItemButton(
+                    leadingIcon: check((r - rate).abs() < 0.001),
+                    onPressed: () => app.setRate(r),
+                    child: Text(speedLabel(r)),
+                  ),
+              ],
+              child: Text('Velocidad (${speedLabel(rate)})'),
+            ),
+            SubmenuButton(
+              leadingIcon: const Icon(Icons.closed_caption_rounded, size: 18),
+              menuChildren: [
+                MenuItemButton(
+                  leadingIcon: const Icon(Icons.subtitles_rounded, size: 18),
+                  onPressed: app.pickSubtitle,
+                  child: const Text('Agregar archivo…'),
+                ),
+                if (subs.isEmpty)
+                  const MenuItemButton(child: Text('Sin pistas disponibles'))
+                else
+                  for (final e in subs) entry(e),
+              ],
+              child: const Text('Subtítulos'),
+            ),
+            SubmenuButton(
+              leadingIcon: const Icon(Icons.audiotrack_rounded, size: 18),
+              menuChildren: [
+                if (audio.isEmpty)
+                  const MenuItemButton(child: Text('Sin pistas disponibles'))
+                else
+                  for (final e in audio) entry(e),
+              ],
+              child: const Text('Pista de audio'),
+            ),
+          ],
+          builder: (context, controller, _) => IconButton.filledTonal(
+            tooltip: 'Más opciones',
+            icon: const Icon(Icons.more_vert_rounded),
+            onPressed: () =>
+                controller.isOpen ? controller.close() : controller.open(),
           ),
-          IconButton.filledTonal(
-            tooltip: 'Aleatorio (R)',
-            isSelected: app.shuffle,
-            icon: const Icon(Icons.shuffle_rounded),
-            selectedIcon: const Icon(Icons.shuffle_on_rounded),
-            onPressed: app.toggleShuffle,
-          ),
-        ],
-        const Spacer(),
-        if (tier <= 1) _speedMenu(compact: tier == 1),
-        if (tier == 0) ...[
-          const SizedBox(width: 4),
-          _tracksMenu(subtitle: true),
-          _tracksMenu(subtitle: false),
-        ],
-        const SizedBox(width: 4),
-        _volume(tier),
-      ],
+        );
+      },
     );
   }
 
@@ -702,6 +828,7 @@ class _PlayerPageState extends State<PlayerPage> {
               icon: swapIcon(volumeIcon(v)),
               onPressed: app.toggleMute,
             ),
+            const SizedBox(width: 4),
             SizedBox(
               width: tier == 0 ? 130 : (tier == 1 ? 90 : 80),
               child: M3Slider(

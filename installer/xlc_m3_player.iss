@@ -1,5 +1,5 @@
-#define AppName "Aurora Player"
-#define AppExe "aurora_player.exe"
+#define AppName "XLC M3 Player"
+#define AppExe "xlc_m3_player.exe"
 #ifndef AppVersion
   #define AppVersion "1.1.0"
 #endif
@@ -10,11 +10,11 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=JGRyuuTB
 AppPublisherURL=https://github.com/JGRyuuTB/aurora-player
-DefaultDirName={autopf}\Aurora Player
-DefaultGroupName=Aurora Player
+DefaultDirName={autopf}\XLC M3 Player
+DefaultGroupName=XLC M3 Player
 DisableProgramGroupPage=yes
 OutputDir=..\dist
-OutputBaseFilename=AuroraPlayer-Setup
+OutputBaseFilename=XLC-M3-Player-Setup
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -22,6 +22,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
+SetupIconFile=..\assets\icon\app_icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 
@@ -31,14 +32,14 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "assoc"; Description: "Mostrar Aurora Player en ""Abrir con"" para videos y audio"; GroupDescription: "Integración con Windows:"
+Name: "assoc"; Description: "Mostrar XLC M3 Player en ""Abrir con"" para videos y audio"; GroupDescription: "Integración con Windows:"
 
 [Files]
 Source: "..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\Aurora Player"; Filename: "{app}\{#AppExe}"
-Name: "{autodesktop}\Aurora Player"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+Name: "{autoprograms}\XLC M3 Player"; Filename: "{app}\{#AppExe}"
+Name: "{autodesktop}\XLC M3 Player"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Registry]
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#AppName}"; Flags: uninsdeletekey; Tasks: assoc
@@ -57,3 +58,4 @@ Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; Val
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: WizardSilent

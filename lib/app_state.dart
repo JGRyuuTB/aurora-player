@@ -8,6 +8,9 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'pages/settings_page.dart' show showUpdateDialog;
+import 'updater.dart';
+
 /// Paleta semilla para generar el esquema de color Material 3.
 const kPalette = <(String, Color)>[
   ('Violeta', Color(0xFF6750A4)),
@@ -37,7 +40,7 @@ IconData volumeIcon(double v) => v <= 0
         ? Icons.volume_down_rounded
         : Icons.volume_up_rounded;
 
-enum AuroraRepeat { none, all, one }
+enum XlcRepeat { none, all, one }
 
 /// Mensaje en pantalla (OSD) estilo VLC.
 class Osd {
@@ -65,12 +68,13 @@ String _trackLabel(String id, String? title, String? lang) {
 }
 
 class AppState extends ChangeNotifier {
-  AppState(this._prefs) {
+  AppState(this._prefs, this.systemAccent) {
     themeMode = ThemeMode.values[(_prefs.getInt('themeMode') ?? 0).clamp(0, 2).toInt()];
     paletteIndex =
         (_prefs.getInt('palette') ?? 0).clamp(0, kPalette.length - 1).toInt();
     useSystemAccent = _prefs.getBool('systemAccent') ?? true;
     showPlaylist = _prefs.getBool('showPlaylist') ?? false;
+    autoUpdate = _prefs.getBool('autoUpdate') ?? true;
     separateSeek = _prefs.getBool('separateSeek') ?? true;
     recents = List.of(_prefs.getStringList('recents') ?? const []);
     player = Player();
@@ -94,6 +98,12 @@ class AppState extends ChangeNotifier {
   final _subs = <StreamSubscription>[];
 
   final messengerKey = GlobalKey<ScaffoldMessengerState>();
+  final navigatorKey = GlobalKey<NavigatorState>();
+  final updater = Updater();
+
+  /// Color de acento de Windows (leído antes del primer frame).
+  final Color? systemAccent;
+  late bool autoUpdate;
 
   late ThemeMode themeMode;
   late int paletteIndex;
@@ -114,7 +124,7 @@ class AppState extends ChangeNotifier {
   bool fullscreen = false;
   bool alwaysOnTop = false;
   BoxFit fit = BoxFit.contain;
-  AuroraRepeat repeat = AuroraRepeat.none;
+  XlcRepeat repeat = XlcRepeat.none;
   bool shuffle = false;
   double _lastVolume = 100;
 
@@ -125,7 +135,9 @@ class AppState extends ChangeNotifier {
   Timer? _bumpTimer;
   int _osdId = 0;
 
-  Color get seed => kPalette[paletteIndex].$2;
+  Color get seed => (useSystemAccent && systemAccent != null)
+      ? systemAccent!
+      : kPalette[paletteIndex].$2;
   bool get hasMedia => currentPath != null;
 
   // ───────────────────────── Utilidades de interfaz ─────────────────────────
@@ -156,10 +168,10 @@ class AppState extends ChangeNotifier {
     index = pl.index;
     if (playlist.isEmpty) {
       currentPath = null;
-      windowManager.setTitle('Aurora Player');
+      windowManager.setTitle('XLC M3 Player');
     } else {
       currentPath = playlist[index.clamp(0, playlist.length - 1).toInt()];
-      windowManager.setTitle('${fileNameOf(currentPath!)} - Aurora Player');
+      windowManager.setTitle('${fileNameOf(currentPath!)} - XLC M3 Player');
     }
     notifyListeners();
   }
@@ -273,7 +285,7 @@ class AppState extends ChangeNotifier {
     playlist = [];
     index = 0;
     currentPath = null;
-    windowManager.setTitle('Aurora Player');
+    windowManager.setTitle('XLC M3 Player');
     notifyListeners();
   }
 
@@ -310,7 +322,7 @@ class AppState extends ChangeNotifier {
     _stopped = true;
     await player.stop();
     currentPath = null;
-    windowManager.setTitle('Aurora Player');
+    windowManager.setTitle('XLC M3 Player');
     showOsd(Icons.stop_rounded, 'Detenido');
     notifyListeners();
   }
@@ -393,18 +405,18 @@ class AppState extends ChangeNotifier {
   // ───────────────────────── Modos ─────────────────────────
 
   Future<void> cycleRepeat() async {
-    repeat = AuroraRepeat.values[(repeat.index + 1) % AuroraRepeat.values.length];
+    repeat = XlcRepeat.values[(repeat.index + 1) % XlcRepeat.values.length];
     await player.setPlaylistMode(switch (repeat) {
-      AuroraRepeat.none => PlaylistMode.none,
-      AuroraRepeat.all => PlaylistMode.loop,
-      AuroraRepeat.one => PlaylistMode.single,
+      XlcRepeat.none => PlaylistMode.none,
+      XlcRepeat.all => PlaylistMode.loop,
+      XlcRepeat.one => PlaylistMode.single,
     });
     showOsd(
-      repeat == AuroraRepeat.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
+      repeat == XlcRepeat.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
       switch (repeat) {
-        AuroraRepeat.none => 'Repetir: desactivado',
-        AuroraRepeat.all => 'Repetir: toda la lista',
-        AuroraRepeat.one => 'Repetir: este elemento',
+        XlcRepeat.none => 'Repetir: desactivado',
+        XlcRepeat.all => 'Repetir: toda la lista',
+        XlcRepeat.one => 'Repetir: este elemento',
       },
     );
     notifyListeners();
@@ -508,6 +520,34 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setAutoUpdate(bool v) {
+    autoUpdate = v;
+    _prefs.setBool('autoUpdate', v);
+    notifyListeners();
+  }
+
+  Future<void> checkUpdatesOnStart() async {
+    await updater.init();
+    if (!autoUpdate) return;
+    await Future<void>.delayed(const Duration(seconds: 4));
+    await updater.check();
+    if (updater.status == UpdateStatus.available) {
+      messengerKey.currentState
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          duration: const Duration(seconds: 12),
+          content: Text('Nueva versión ${updater.latestVersion} disponible'),
+          action: SnackBarAction(
+            label: 'Ver',
+            onPressed: () {
+              final ctx = navigatorKey.currentContext;
+              if (ctx != null) showUpdateDialog(ctx, this, check: false);
+            },
+          ),
+        ));
+    }
+  }
+
   void setSystemAccent(bool v) {
     useSystemAccent = v;
     _prefs.setBool('systemAccent', v);
@@ -521,6 +561,7 @@ class AppState extends ChangeNotifier {
     }
     _osdTimer?.cancel();
     _bumpTimer?.cancel();
+    updater.dispose();
     player.dispose();
     super.dispose();
   }

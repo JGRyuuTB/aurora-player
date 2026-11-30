@@ -602,16 +602,7 @@ class _PulsingBadgeState extends State<PulsingBadge>
                   child: ring((_c.value + 0.5) % 1)),
               Transform.translate(
                 offset: Offset(0, -4 * math.sin(2 * math.pi * _c.value)),
-                child: Container(
-                  width: s,
-                  height: s,
-                  decoration: BoxDecoration(
-                    color: cs.primaryContainer,
-                    borderRadius: BorderRadius.circular(s * 0.32),
-                  ),
-                  child: Icon(widget.icon,
-                      size: s * 0.47, color: cs.onPrimaryContainer),
-                ),
+                child: XlcLogo(size: s),
               ),
             ],
           );
@@ -650,4 +641,62 @@ class FadeSlideIn extends StatelessWidget {
       child: child,
     );
   }
+}
+
+// ───────────────────────── Logotipo "X" de XLC M3 Player ─────────────────────────
+
+class _LogoPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final k = size.width / 1024;
+    Offset o(double x, double y) => Offset(x * k, y * k);
+
+    final bg = RRect.fromRectAndRadius(
+      Rect.fromLTRB(56 * k, 56 * k, 968 * k, 968 * k),
+      Radius.circular(236 * k),
+    );
+    final shader = const LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [Color(0xFFFFAB00), Color(0xFFFF5722)],
+    ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    canvas.drawRRect(bg, Paint()..shader = shader);
+
+    final stroke = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 150 * k;
+    canvas.drawLine(o(322, 322), o(702, 702), stroke);
+    canvas.drawLine(o(702, 322), o(322, 702), stroke);
+
+    // Triángulo de reproducción recortado en el centro
+    final hole = const Color(0xFFFF8A0A);
+    final tri = Path()
+      ..moveTo(452 * k, 408 * k)
+      ..lineTo(452 * k, 616 * k)
+      ..lineTo(632 * k, 512 * k)
+      ..close();
+    canvas.drawPath(tri, Paint()..color = hole);
+    canvas.drawPath(
+      tri,
+      Paint()
+        ..color = hole
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = 44 * k,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
+}
+
+class XlcLogo extends StatelessWidget {
+  const XlcLogo({super.key, this.size = 96});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size.square(size), painter: _LogoPainter());
 }
