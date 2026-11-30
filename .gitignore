@@ -6,7 +6,6 @@
 .pub/
 build/
 windows/flutter/ephemeral/
-pubspec.lock
 *.iml
 .idea/
 .vscode/

@@ -357,6 +357,150 @@ class SettingsPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text('Audio', style: tt.titleMedium),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Ajusta el tono sin cambiar la velocidad de reproducción.',
+                      style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        const Expanded(child: Text('Tono')),
+                        Text('${app.audioPitch.toStringAsFixed(2)}×'),
+                      ],
+                    ),
+                    Slider(
+                      min: 0.5,
+                      max: 2.0,
+                      divisions: 30,
+                      value: app.audioPitch,
+                      label: '${app.audioPitch.toStringAsFixed(2)}×',
+                      onChanged: app.setAudioPitch,
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () => app.setAudioPitch(1.0),
+                        icon: const Icon(Icons.restart_alt_rounded),
+                        label: const Text('Restablecer tono'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Subtítulos', style: tt.titleMedium),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Personaliza la apariencia de los subtítulos en pantalla.',
+                      style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        const Expanded(child: Text('Tamaño de texto')),
+                        Text('${app.subtitleFontSize.round()} px'),
+                      ],
+                    ),
+                    Slider(
+                      min: 14,
+                      max: 40,
+                      divisions: 13,
+                      value: app.subtitleFontSize,
+                      label: '${app.subtitleFontSize.round()} px',
+                      onChanged: app.setSubtitleFontSize,
+                    ),
+                    const SizedBox(height: 8),
+                    Text('Color del texto', style: tt.titleSmall),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 10,
+                      children: [
+                        for (final color in <int>[
+                          0xFFFFFFFF, 0xFFFFEB3B, 0xFF80D8FF, 0xFFFFAB91,
+                        ])
+                          ChoiceChip(
+                            avatar: CircleAvatar(backgroundColor: Color(color)),
+                            label: Text(color == 0xFFFFFFFF ? 'Blanco' : color == 0xFFFFEB3B ? 'Amarillo' : color == 0xFF80D8FF ? 'Celeste' : 'Coral'),
+                            selected: app.subtitleTextColor == color,
+                            onSelected: (_) => app.setSubtitleTextColor(color),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text('Fondo del subtítulo', style: tt.titleSmall),
+                    const SizedBox(height: 8),
+                    SegmentedButton<int>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: 0x00000000, label: Text('Ninguno')),
+                        ButtonSegment(value: 0x66000000, label: Text('Suave')),
+                        ButtonSegment(value: 0xAA000000, label: Text('Oscuro')),
+                      ],
+                      selected: {app.subtitleBackgroundColor},
+                      onSelectionChanged: (values) => app.setSubtitleBackgroundColor(values.first),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Biblioteca y sesión', style: tt.titleMedium),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Controla cómo XLC M3 Player explora carpetas y restaura tu sesión.',
+                      style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Buscar también en subcarpetas'),
+                      subtitle: const Text(
+                        'Al abrir una carpeta, incluye sus subcarpetas. Puede tardar más en unidades grandes.',
+                      ),
+                      value: app.recursiveFolderScan,
+                      onChanged: app.setRecursiveFolderScan,
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Recordar lista de reproducción'),
+                      subtitle: const Text(
+                        'Restaura la lista y el elemento seleccionado al volver a abrir la aplicación.',
+                      ),
+                      value: app.rememberPlaylist,
+                      onChanged: app.setRememberPlaylist,
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Reanudar desde la última posición'),
+                      subtitle: const Text(
+                        'Guarda la posición aproximadamente cada cinco segundos. Requiere recordar la lista.',
+                      ),
+                      value: app.resumePlayback,
+                      onChanged: app.rememberPlaylist ? app.setResumePlayback : null,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text('General', style: tt.titleMedium),
                     const SizedBox(height: 4),
                     Wrap(

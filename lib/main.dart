@@ -46,6 +46,7 @@ Future<void> main(List<String> args) async {
   );
 
   final state = AppState(prefs, accent);
+  if (state.alwaysOnTop) await windowManager.setAlwaysOnTop(true);
   runApp(XlcApp(state: state));
   // La ventana nativa sigue oculta hasta que Flutter ya rasterizó su primer
   // frame: no se ve ninguna ventana negra/blanca vacía al abrir.
@@ -55,9 +56,14 @@ Future<void> main(List<String> args) async {
     await windowManager.focus();
   });
 
+  // Si Windows lanzó la app con archivos, esa orden tiene prioridad sobre
+  // la restauración de la sesión anterior para evitar dos aperturas simultáneas.
+  if (args.isNotEmpty) {
+    state.openFiles(args);
+  } else {
+    state.restoreSession();
+  }
   state.checkUpdatesOnStart();
-  // "Abrir con" desde el Explorador de Windows: los argumentos son rutas.
-  if (args.isNotEmpty) state.openFiles(args);
 }
 
 class XlcApp extends StatelessWidget {

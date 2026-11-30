@@ -283,6 +283,19 @@ class _PlayerPageState extends State<PlayerPage> {
                 controller: app.controller,
                 controls: NoVideoControls,
                 fit: app.fit,
+                subtitleViewConfiguration: SubtitleViewConfiguration(
+                  style: TextStyle(
+                    fontSize: app.subtitleFontSize,
+                    color: Color(app.subtitleTextColor),
+                    backgroundColor: Color(app.subtitleBackgroundColor),
+                    fontWeight: FontWeight.w600,
+                    shadows: const [
+                      Shadow(blurRadius: 3, color: Colors.black),
+                    ],
+                  ),
+                  textAlign: TextAlign.center,
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
+                ),
               ),
             ),
             // Progreso lineal ondulado mientras carga

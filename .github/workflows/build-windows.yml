@@ -29,10 +29,12 @@ jobs:
           if [ ! -d windows ]; then
             cp pubspec.yaml /tmp/pubspec.yaml.bak
             cp -r lib /tmp/lib.bak
+            if [ -d test ]; then cp -r test /tmp/test.bak; fi
             flutter create --platforms=windows --project-name xlc_m3_player --org com.aurora .
             cp /tmp/pubspec.yaml.bak pubspec.yaml
             rm -rf lib test
             cp -r /tmp/lib.bak lib
+            if [ -d /tmp/test.bak ]; then cp -r /tmp/test.bak test; fi
           fi
 
       - name: Parchear runner (icono, nombre, sin pantallazo blanco)
@@ -42,49 +44,33 @@ jobs:
       - name: Dependencias
         run: flutter pub get
 
-      # Descarga mpv antes de CMake con reintentos y valida el MD5 esperado.
-      # Así evitamos que una descarga parcial/caché corrupta rompa la configuración.
-      - name: Descargar y verificar libmpv (Windows x64)
+      - name: Pruebas automatizadas
+        run: flutter test
+
+      # media_kit descarga libmpv durante la configuración de CMake. Si una
+      # descarga llega incompleta, borrar el archivo para forzar una descarga limpia.
+      - name: Compilar (release, con reintentos de libmpv)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $dir = 'build\\windows\\x64'
-          New-Item -ItemType Directory -Force -Path $dir | Out-Null
-          $archive = Join-Path $dir 'mpv-dev-x86_64-20230924-git-652a1dd.7z'
-          $url = 'https://github.com/media-kit/libmpv-win32-video-build/releases/download/2023-09-24/mpv-dev-x86_64-20230924-git-652a1dd.7z'
-          $expected = 'a832ef24b3a6ff97cd2560b5b9d04cd8'
-          Remove-Item $archive -Force -ErrorAction SilentlyContinue
-          Remove-Item (Join-Path $dir 'libmpv') -Recurse -Force -ErrorAction SilentlyContinue
-
-          $verified = $false
-          for ($attempt = 1; $attempt -le 5; $attempt++) {
-            try {
-              Write-Host "Descargando libmpv (intento $attempt/5)..."
-              & curl.exe --fail --location --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 --output $archive $url
-              if ($LASTEXITCODE -ne 0) { throw "curl terminó con código $LASTEXITCODE" }
-
-              $actual = (Get-FileHash -Path $archive -Algorithm MD5).Hash.ToLowerInvariant()
-              if ($actual -eq $expected) {
-                Write-Host "MD5 correcto: $actual"
-                $verified = $true
-                break
-              }
-
-              Remove-Item $archive -Force -ErrorAction SilentlyContinue
-              throw "MD5 incorrecto. Esperado: $expected; recibido: $actual"
+          $archive = 'build\windows\x64\mpv-dev-x86_64-20230924-git-652a1dd.7z'
+          $success = $false
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            Write-Host "Compilación Windows: intento $attempt/3"
+            flutter build windows --release
+            if ($LASTEXITCODE -eq 0) {
+              $success = $true
+              break
             }
-            catch {
-              Write-Warning $_
-              if ($attempt -lt 5) { Start-Sleep -Seconds 3 }
-            }
+            Write-Warning 'Falló la compilación. Se eliminará el archivo MPV para forzar otra descarga.'
+            Remove-Item $archive -Force -ErrorAction SilentlyContinue
+            Remove-Item 'build\windows\x64\libmpv' -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item 'build\windows\x64\ANGLE.7z' -Force -ErrorAction SilentlyContinue
+            Remove-Item 'build\windows\x64\ANGLE' -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item 'build\windows\x64\CMakeCache.txt' -Force -ErrorAction SilentlyContinue
+            if ($attempt -lt 3) { Start-Sleep -Seconds 5 }
           }
-
-          if (-not $verified) {
-            throw 'No se pudo descargar libmpv con integridad verificada después de 5 intentos.'
-          }
-
-      - name: Compilar (release)
-        run: flutter build windows --release
+          if (-not $success) { throw 'No se pudo compilar Windows después de 3 intentos.' }
 
       # Runtime de Visual C++ junto a la app (no hace falta instalarlo aparte)
       - name: Copiar runtime de Visual C++

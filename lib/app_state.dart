@@ -75,6 +75,10 @@ class AppState extends ChangeNotifier {
         (_prefs.getInt('palette') ?? 0).clamp(0, kPalette.length - 1).toInt();
     useSystemAccent = _prefs.getBool('systemAccent') ?? true;
     showPlaylist = _prefs.getBool('showPlaylist') ?? false;
+    recursiveFolderScan = _prefs.getBool('recursiveFolderScan') ?? true;
+    rememberPlaylist = _prefs.getBool('rememberPlaylist') ?? true;
+    resumePlayback = _prefs.getBool('resumePlayback') ?? false;
+    alwaysOnTop = _prefs.getBool('alwaysOnTop') ?? false;
     autoUpdate = _prefs.getBool('autoUpdate') ?? true;
     onboarded = _prefs.getBool('onboarded') ?? false;
     showWelcome = !onboarded;
@@ -85,15 +89,20 @@ class AppState extends ChangeNotifier {
         (_prefs.getInt('progressStyle') ?? ProgressStyle.wave.index)
             .clamp(0, ProgressStyle.values.length - 1)
             .toInt()];
+    subtitleFontSize = (_prefs.getDouble('subtitleFontSize') ?? 24).clamp(14.0, 40.0).toDouble();
+    audioPitch = (_prefs.getDouble('audioPitch') ?? 1.0).clamp(0.5, 2.0).toDouble();
+    subtitleTextColor = _prefs.getInt('subtitleTextColor') ?? 0xFFFFFFFF;
+    subtitleBackgroundColor = _prefs.getInt('subtitleBackgroundColor') ?? 0xAA000000;
     fit = switch (_prefs.getString('fit')) {
       'contain' => BoxFit.contain,
       'fill' => BoxFit.fill,
       _ => BoxFit.cover,
     };
     recents = List.of(_prefs.getStringList('recents') ?? const []);
-    player = Player();
+    player = Player(configuration: const PlayerConfiguration(pitch: true));
     controller = VideoController(player);
     player.setVolume(_prefs.getDouble('volume') ?? 100);
+    player.setPitch(audioPitch);
     _subs.addAll([
       player.stream.playlist.listen(_onPlaylist),
       player.stream.playing.listen((v) {
@@ -103,6 +112,11 @@ class AppState extends ChangeNotifier {
       player.stream.tracks.listen((_) => notifyListeners()),
       player.stream.track.listen((_) => notifyListeners()),
       player.stream.rate.listen((_) => notifyListeners()),
+      player.stream.pitch.listen((_) => notifyListeners()),
+      player.stream.position.listen(_savePlaybackPosition),
+      player.stream.error.listen((message) {
+        toast('Error de reproducción: $message');
+      }),
     ]);
   }
 
@@ -118,6 +132,10 @@ class AppState extends ChangeNotifier {
   /// Color de acento de Windows (leído antes del primer frame).
   final Color? systemAccent;
   late bool autoUpdate;
+  late bool recursiveFolderScan;
+  late bool rememberPlaylist;
+  late bool resumePlayback;
+  int _lastPositionSaveBucket = -1;
 
   // Asistente de bienvenida
   late bool onboarded;
@@ -152,6 +170,10 @@ class AppState extends ChangeNotifier {
   bool alwaysOnTop = false;
   /// Por defecto el video rellena la ventana (sin franjas negras).
   late BoxFit fit;
+  late double subtitleFontSize;
+  late double audioPitch;
+  late int subtitleTextColor;
+  late int subtitleBackgroundColor;
   XlcRepeat repeat = XlcRepeat.none;
   bool shuffle = false;
   double _lastVolume = 100;
@@ -192,6 +214,7 @@ class AppState extends ChangeNotifier {
 
   void _onPlaylist(Playlist pl) {
     if (_stopped && pl.medias.isEmpty) return;
+    final previousPath = currentPath;
     playlist = pl.medias.map((m) => m.uri).toList();
     index = pl.index;
     if (playlist.isEmpty) {
@@ -200,6 +223,11 @@ class AppState extends ChangeNotifier {
     } else {
       currentPath = playlist[index.clamp(0, playlist.length - 1).toInt()];
       windowManager.setTitle('${fileNameOf(currentPath!)} - XLC M3 Player');
+    }
+    if (previousPath != currentPath) _lastPositionSaveBucket = -1;
+    if (rememberPlaylist) {
+      _prefs.setStringList('savedPlaylist', playlist);
+      _prefs.setInt('savedPlaylistIndex', index);
     }
     notifyListeners();
   }
@@ -242,13 +270,19 @@ class AppState extends ChangeNotifier {
   Future<List<String>> _scanFolder() async {
     final dir = await FilePicker.platform.getDirectoryPath();
     if (dir == null) return [];
-    final files = Directory(dir)
-        .listSync()
-        .whereType<File>()
-        .map((f) => f.path)
-        .where(_isMedia)
-        .toList()
-      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final files = <String>[];
+    try {
+      await for (final entity in Directory(dir).list(
+        recursive: recursiveFolderScan,
+        followLinks: false,
+      )) {
+        if (entity is File && _isMedia(entity.path)) files.add(entity.path);
+      }
+    } on FileSystemException catch (e) {
+      toast('No se pudo explorar la carpeta: ${e.message}');
+      return [];
+    }
+    files.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     if (files.isEmpty) toast('No hay videos ni audios en esa carpeta');
     return files;
   }
@@ -282,6 +316,11 @@ class AppState extends ChangeNotifier {
     playlist = List.of(paths);
     index = 0;
     currentPath = paths.first;
+    _lastPositionSaveBucket = -1;
+    if (rememberPlaylist) {
+      await _prefs.setStringList('savedPlaylist', playlist);
+      await _prefs.setInt('savedPlaylistIndex', index);
+    }
     notifyListeners();
     await player.open(Playlist(paths.map((e) => Media(e)).toList()));
   }
@@ -301,10 +340,12 @@ class AppState extends ChangeNotifier {
     if (i < 0 || i >= playlist.length) return;
     if (_stopped) {
       playlist.removeAt(i);
+      if (rememberPlaylist) _prefs.setStringList('savedPlaylist', playlist);
       notifyListeners();
       return;
     }
     await player.remove(i);
+    if (rememberPlaylist) await _prefs.setStringList('savedPlaylist', playlist);
   }
 
   Future<void> clearPlaylist() async {
@@ -314,6 +355,10 @@ class AppState extends ChangeNotifier {
     index = 0;
     currentPath = null;
     windowManager.setTitle('XLC M3 Player');
+    await _prefs.remove('savedPlaylist');
+    await _prefs.remove('savedPlaylistIndex');
+    await _prefs.remove('lastPlaybackPath');
+    await _prefs.remove('lastPositionMs');
     notifyListeners();
   }
 
@@ -350,6 +395,8 @@ class AppState extends ChangeNotifier {
     _stopped = true;
     await player.stop();
     currentPath = null;
+    await _prefs.remove('lastPlaybackPath');
+    await _prefs.remove('lastPositionMs');
     windowManager.setTitle('XLC M3 Player');
     showOsd(Icons.stop_rounded, 'Detenido');
     notifyListeners();
@@ -465,6 +512,78 @@ class AppState extends ChangeNotifier {
 
   Future<void> toggleFullscreen() => setFullscreen(!fullscreen);
 
+  void setRecursiveFolderScan(bool v) {
+    recursiveFolderScan = v;
+    _prefs.setBool('recursiveFolderScan', v);
+    notifyListeners();
+  }
+
+  void setRememberPlaylist(bool v) {
+    rememberPlaylist = v;
+    _prefs.setBool('rememberPlaylist', v);
+    if (!v) {
+      resumePlayback = false;
+      _prefs.setBool('resumePlayback', false);
+      _prefs.remove('lastPlaybackPath');
+      _prefs.remove('lastPositionMs');
+      _prefs.remove('savedPlaylist');
+      _prefs.remove('savedPlaylistIndex');
+    } else if (playlist.isNotEmpty) {
+      _prefs.setStringList('savedPlaylist', playlist);
+      _prefs.setInt('savedPlaylistIndex', index);
+    }
+    notifyListeners();
+  }
+
+  void setResumePlayback(bool v) {
+    resumePlayback = v;
+    _prefs.setBool('resumePlayback', v);
+    if (!v) {
+      _prefs.remove('lastPlaybackPath');
+      _prefs.remove('lastPositionMs');
+    }
+    notifyListeners();
+  }
+
+  Future<void> restoreSession() async {
+    if (!rememberPlaylist) return;
+    final saved = _prefs.getStringList('savedPlaylist') ?? const <String>[];
+    if (saved.isEmpty) return;
+    final oldIndex = (_prefs.getInt('savedPlaylistIndex') ?? 0)
+        .clamp(0, saved.length - 1).toInt();
+    final previouslySelected = saved[oldIndex];
+    final valid = saved.where((path) => File(path).existsSync() && _isMedia(path)).toList();
+    if (valid.isEmpty) return;
+    final selectedIndex = valid.indexOf(previouslySelected);
+    final savedIndex = selectedIndex < 0 ? 0 : selectedIndex;
+    final lastPath = _prefs.getString('lastPlaybackPath');
+    final lastPosition = _prefs.getInt('lastPositionMs') ?? 0;
+    try {
+      _stopped = false;
+      await player.open(
+        Playlist(valid.map((path) => Media(path)).toList(), index: savedIndex),
+        play: false,
+      );
+      if (resumePlayback) {
+        if (lastPath == valid[savedIndex] && lastPosition > 0) {
+          await player.seek(Duration(milliseconds: lastPosition));
+        }
+      }
+      toast('Lista de reproducción restaurada');
+    } on Exception catch (e) {
+      toast('No se pudo restaurar la sesión: $e');
+    }
+  }
+
+  void _savePlaybackPosition(Duration position) {
+    if (!resumePlayback || currentPath == null || position.isNegative) return;
+    final bucket = position.inSeconds ~/ 5;
+    if (bucket == _lastPositionSaveBucket) return;
+    _lastPositionSaveBucket = bucket;
+    _prefs.setString('lastPlaybackPath', currentPath!);
+    _prefs.setInt('lastPositionMs', position.inMilliseconds);
+  }
+
   void setShowPlaylist(bool v) {
     showPlaylist = v;
     _prefs.setBool('showPlaylist', v);
@@ -502,7 +621,33 @@ class AppState extends ChangeNotifier {
 
   Future<void> toggleAlwaysOnTop() async {
     alwaysOnTop = !alwaysOnTop;
+    await _prefs.setBool('alwaysOnTop', alwaysOnTop);
     await windowManager.setAlwaysOnTop(alwaysOnTop);
+    notifyListeners();
+  }
+
+  void setAudioPitch(double value) {
+    audioPitch = value.clamp(0.5, 2.0).toDouble();
+    _prefs.setDouble('audioPitch', audioPitch);
+    player.setPitch(audioPitch);
+    notifyListeners();
+  }
+
+  void setSubtitleFontSize(double value) {
+    subtitleFontSize = value.clamp(14.0, 40.0).toDouble();
+    _prefs.setDouble('subtitleFontSize', subtitleFontSize);
+    notifyListeners();
+  }
+
+  void setSubtitleTextColor(int value) {
+    subtitleTextColor = value;
+    _prefs.setInt('subtitleTextColor', value);
+    notifyListeners();
+  }
+
+  void setSubtitleBackgroundColor(int value) {
+    subtitleBackgroundColor = value;
+    _prefs.setInt('subtitleBackgroundColor', value);
     notifyListeners();
   }
 
