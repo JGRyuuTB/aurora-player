@@ -283,6 +283,26 @@ class SettingsPage extends StatelessWidget {
                       selected: {app.fit},
                       onSelectionChanged: (s) => app.setFit(s.first),
                     ),
+                    const SizedBox(height: 16),
+                    Text('Barra de controles', style: tt.titleSmall),
+                    const SizedBox(height: 8),
+                    SegmentedButton<bool>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(
+                          value: true,
+                          icon: Icon(Icons.picture_in_picture_alt_rounded),
+                          label: Text('Barra flotante sobre el video'),
+                        ),
+                        ButtonSegment(
+                          value: false,
+                          icon: Icon(Icons.call_to_action_rounded),
+                          label: Text('Barra fija inferior'),
+                        ),
+                      ],
+                      selected: {app.floatingBar},
+                      onSelectionChanged: (s) => app.setFloatingBar(s.first),
+                    ),
                     const SizedBox(height: 4),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
@@ -318,12 +338,6 @@ class SettingsPage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('General', style: tt.titleMedium),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Animación al abrir la aplicación'),
-                      value: app.showSplashAnim,
-                      onChanged: app.setSplashEnabled,
-                    ),
                     const SizedBox(height: 4),
                     Wrap(
                       spacing: 8,

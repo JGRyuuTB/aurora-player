@@ -645,17 +645,9 @@ class FadeSlideIn extends StatelessWidget {
 
 // ───────────────────────── Logotipo "X" de XLC M3 Player ─────────────────────────
 
-/// Marca: hexágono con muesca (guiño al "O" de LOQ) + X.
-/// [ring], [x] y [glow] (0..1) permiten animarla (pantalla de inicio).
+/// Logo de XLC: una "X" grande en negro, verde y azul.
 class XlcMarkPainter extends CustomPainter {
-  XlcMarkPainter({
-    this.ring = 1,
-    this.x = 1,
-    this.glow = 1,
-    this.background = false,
-  });
-
-  final double ring, x, glow;
+  XlcMarkPainter({this.background = true});
   final bool background;
 
   @override
@@ -674,80 +666,50 @@ class XlcMarkPainter extends CustomPainter {
           ..shader = const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF424852), Color(0xFF14161B)],
+            colors: [Color(0xFFFFFFFF), Color(0xFFE8EEF5)],
           ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
       );
       canvas.drawRRect(
         bg,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 3 * k
-          ..color = Colors.white.withValues(alpha: 0.16),
+          ..strokeWidth = 4 * k
+          ..color = const Color(0x28141E32),
       );
     }
 
-    // Hexágono
-    const r = 330.0;
-    final hex = Path();
-    for (var i = 0; i < 6; i++) {
-      final ang = (-30 + 60 * i) * math.pi / 180;
-      final pt = o(512 + r * math.cos(ang), 512 + r * math.sin(ang));
-      i == 0 ? hex.moveTo(pt.dx, pt.dy) : hex.lineTo(pt.dx, pt.dy);
-    }
-    hex.close();
-    final metric = hex.computeMetrics().first;
-    final visible = metric.length * 0.93 * ring.clamp(0.0, 1.0).toDouble();
-    if (visible > 0.5) {
-      final ringPath = metric.extractPath(0, visible);
-      if (glow > 0) {
-        canvas.drawPath(
-          ringPath,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeJoin = StrokeJoin.round
-            ..strokeCap = StrokeCap.round
-            ..strokeWidth = 80 * k
-            ..color = const Color(0xFF3DA5FF)
-                .withValues(alpha: 0.42 * glow.clamp(0.0, 1.0).toDouble())
-            ..maskFilter = MaskFilter.blur(BlurStyle.normal, 26 * k),
-        );
-      }
-      canvas.drawPath(
-        ringPath,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeJoin = StrokeJoin.round
-          ..strokeCap = StrokeCap.round
-          ..strokeWidth = 60 * k
-          ..shader = const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF5CC8FF), Color(0xFF2D6BFF)],
-          ).createShader(Rect.fromLTWH(152 * k, 152 * k, 720 * k, 720 * k)),
-      );
-    }
+    Paint bar(double w) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = w * k;
 
-    // X
-    final px = x.clamp(0.0, 1.0).toDouble();
-    if (px > 0) {
-      final stroke = Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.square
-        ..strokeWidth = 72 * k;
-      Offset lerp(Offset a, Offset b) =>
-          Offset(a.dx + (b.dx - a.dx) * px, a.dy + (b.dy - a.dy) * px);
-      final c = o(512, 512);
-      canvas.drawLine(lerp(c, o(408, 408)), lerp(c, o(616, 616)), stroke);
-      canvas.drawLine(lerp(c, o(616, 408)), lerp(c, o(408, 616)), stroke);
-    }
+    // Diagonal "\" azul -> verde
+    canvas.drawLine(
+      o(250, 250),
+      o(774, 774),
+      bar(210)
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF1666FF), Color(0xFF00D66A)],
+        ).createShader(Rect.fromLTRB(190 * k, 190 * k, 834 * k, 834 * k)),
+    );
+    // Diagonal "/" negra con halo claro (efecto entrelazado)
+    canvas.drawLine(o(774, 250), o(250, 774), bar(264)..color = Colors.white);
+    canvas.drawLine(
+      o(774, 250),
+      o(250, 774),
+      bar(210)
+        ..shader = const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [Color(0xFF262A34), Color(0xFF06080C)],
+        ).createShader(Rect.fromLTRB(190 * k, 190 * k, 834 * k, 834 * k)),
+    );
   }
 
   @override
   bool shouldRepaint(covariant XlcMarkPainter old) =>
-      old.ring != ring ||
-      old.x != x ||
-      old.glow != glow ||
       old.background != background;
 }
 

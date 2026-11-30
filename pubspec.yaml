@@ -1,7 +1,7 @@
 name: xlc_m3_player
 description: Reproductor de video para Windows con Material Design 3
 publish_to: none
-version: 1.4.0+5
+version: 1.5.0+6
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -19,19 +19,5 @@ dependencies:
   shared_preferences: ^2.3.2
   package_info_plus: ^8.0.2
 
-dev_dependencies:
-  msix: ^3.16.8
-
 flutter:
   uses-material-design: true
-
-msix_config:
-  display_name: XLC M3 Player
-  publisher_display_name: JGRyuuTB
-  identity_name: JGRyuuTB.XLCM3Player
-  logo_path: assets/icon/app_icon.png
-  languages: es-es, en-us
-  capabilities: internetClient
-  file_extension: .mp4, .mkv, .avi, .webm, .mov, .flv, .wmv, .m4v, .mpg, .mpeg, .ts, .3gp, .mp3, .flac, .wav, .ogg, .m4a, .aac, .opus
-  install_certificate: false
-

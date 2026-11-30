@@ -7,10 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 /// Repositorio de GitHub del que se obtienen las actualizaciones.
 const kRepo = 'JGRyuuTB/aurora-player';
-const kInstallerAsset = 'XLC-M3-Player.msix';
-
-/// Identidad del paquete MSIX (debe coincidir con `identity_name` del pubspec).
-const kMsixIdentity = 'JGRyuuTB.XLCM3Player';
+const kInstallerAsset = 'XLC-M3-Player-Setup.exe';
 const _kUserAgent = 'XLC-M3-Player-Updater';
 
 enum UpdateStatus { idle, checking, upToDate, available, downloading, error }
@@ -107,8 +104,9 @@ class Updater extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Descarga el paquete MSIX y lo instala con PowerShell; la app se cierra
-  /// y se vuelve a abrir al terminar.
+  /// Descarga el instalador (.exe) del Release y lo ejecuta en modo silencioso
+  /// (`/S /RUN`): se instala encima de la versión actual y la app se vuelve a
+  /// abrir sola. La app se cierra para que el instalador pueda reemplazarla.
   Future<void> downloadAndInstall() async {
     final url = assetUrl;
     if (url == null || status == UpdateStatus.downloading) return;
@@ -137,27 +135,9 @@ class Updater extends ChangeNotifier {
         }
       }
       await sink.close();
-      final path = file.path.replaceAll("'", "''");
-      final script = r"""
-$ErrorActionPreference = 'Stop'
-Start-Sleep -Seconds 1
-try {
-  Add-AppxPackage -Path 'PATH' -ForceApplicationShutdown
-} catch {
-  Add-Type -AssemblyName PresentationFramework
-  [void][System.Windows.MessageBox]::Show('No se pudo instalar la actualización: ' + $_.Exception.Message, 'XLC M3 Player')
-}
-$p = Get-AppxPackage -Name 'IDENTITY' | Select-Object -First 1
-if ($p) {
-  $id = (Get-AppxPackageManifest $p).Package.Applications.Application.Id
-  Start-Process ('shell:AppsFolder\' + $p.PackageFamilyName + '!' + $id)
-}
-"""
-          .replaceAll('PATH', path)
-          .replaceAll('IDENTITY', kMsixIdentity);
       await Process.start(
-        'powershell.exe',
-        ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', script],
+        file.path,
+        ['/S', '/RUN'],
         mode: ProcessStartMode.detached,
       );
       exit(0);

@@ -75,11 +75,15 @@ class AppState extends ChangeNotifier {
     useSystemAccent = _prefs.getBool('systemAccent') ?? true;
     showPlaylist = _prefs.getBool('showPlaylist') ?? false;
     autoUpdate = _prefs.getBool('autoUpdate') ?? true;
-    showSplashAnim = _prefs.getBool('splash') ?? true;
     onboarded = _prefs.getBool('onboarded') ?? false;
-    splashActive = showSplashAnim;
     showWelcome = !onboarded;
     separateSeek = _prefs.getBool('separateSeek') ?? true;
+    floatingBar = _prefs.getBool('floatingBar') ?? true;
+    fit = switch (_prefs.getString('fit')) {
+      'contain' => BoxFit.contain,
+      'fill' => BoxFit.fill,
+      _ => BoxFit.cover,
+    };
     recents = List.of(_prefs.getStringList('recents') ?? const []);
     player = Player();
     controller = VideoController(player);
@@ -109,10 +113,8 @@ class AppState extends ChangeNotifier {
   final Color? systemAccent;
   late bool autoUpdate;
 
-  // Animación de inicio y asistente de bienvenida
-  late bool showSplashAnim;
+  // Asistente de bienvenida
   late bool onboarded;
-  late bool splashActive;
   late bool showWelcome;
 
   late ThemeMode themeMode;
@@ -130,10 +132,14 @@ class AppState extends ChangeNotifier {
   // Interfaz
   bool showPlaylist = false;
   late bool separateSeek;
+
+  /// true: barra flotante sobre el video; false: barra fija bajo el video.
+  late bool floatingBar;
   bool minimal = false;
   bool fullscreen = false;
   bool alwaysOnTop = false;
-  BoxFit fit = BoxFit.contain;
+  /// Por defecto el video rellena la ventana (sin franjas negras).
+  late BoxFit fit;
   XlcRepeat repeat = XlcRepeat.none;
   bool shuffle = false;
   double _lastVolume = 100;
@@ -459,6 +465,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setFloatingBar(bool v) {
+    floatingBar = v;
+    _prefs.setBool('floatingBar', v);
+    notifyListeners();
+  }
+
   void toggleMinimal() {
     minimal = !minimal;
     notifyListeners();
@@ -472,6 +484,11 @@ class AppState extends ChangeNotifier {
 
   void setFit(BoxFit f) {
     fit = f;
+    _prefs.setString('fit', switch (f) {
+      BoxFit.contain => 'contain',
+      BoxFit.fill => 'fill',
+      _ => 'cover',
+    });
     showOsd(Icons.aspect_ratio_rounded, switch (f) {
       BoxFit.cover => 'Video: rellenar',
       BoxFit.fill => 'Video: estirar',
@@ -527,17 +544,6 @@ class AppState extends ChangeNotifier {
   void setPalette(int i) {
     paletteIndex = i;
     _prefs.setInt('palette', i);
-    notifyListeners();
-  }
-
-  void endSplash() {
-    splashActive = false;
-    notifyListeners();
-  }
-
-  void setSplashEnabled(bool v) {
-    showSplashAnim = v;
-    _prefs.setBool('splash', v);
     notifyListeners();
   }
 

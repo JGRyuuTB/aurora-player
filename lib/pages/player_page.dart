@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ui' show FontFeature;
+import 'dart:ui' show FontFeature, ImageFilter;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/gestures.dart';
@@ -77,6 +77,8 @@ class _PlayerPageState extends State<PlayerPage> {
           final hasVideo = app.currentPath != null;
           final fs = app.fullscreen;
           final showOverlay = _overlay || !hasVideo;
+          // Barra flotante sobre el video (siempre en pantalla completa).
+          final floating = fs || app.floatingBar;
 
           final stage = AnimatedContainer(
             duration: const Duration(milliseconds: 300),
@@ -88,7 +90,10 @@ class _PlayerPageState extends State<PlayerPage> {
                       key: const ValueKey('video'), child: _video(context))
                   : KeyedSubtree(
                       key: const ValueKey('empty'),
-                      child: _emptyState(context)),
+                      child: Padding(
+                        padding: EdgeInsets.only(bottom: floating ? 150 : 0),
+                        child: _emptyState(context),
+                      )),
             ),
           );
 
@@ -96,11 +101,11 @@ class _PlayerPageState extends State<PlayerPage> {
             fit: StackFit.expand,
             children: [
               stage,
-              if (fs)
+              if (floating)
                 Positioned(
-                  left: 24,
-                  right: 24,
-                  bottom: 24,
+                  left: fs ? 24 : 16,
+                  right: fs ? 24 : 16,
+                  bottom: fs ? 24 : 16,
                   child: IgnorePointer(
                     ignoring: !showOverlay,
                     child: AnimatedSlide(
@@ -147,7 +152,7 @@ class _PlayerPageState extends State<PlayerPage> {
           return Column(
             children: [
               Expanded(child: body),
-              if (!fs) _controls(context, floating: false),
+              if (!floating) _controls(context, floating: false),
             ],
           );
         },
@@ -472,19 +477,48 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
-  Widget _controlsSeparated(BuildContext context, {required bool floating}) {
+  /// Tarjeta translúcida con desenfoque (Material 3) para la barra flotante.
+  Widget _glass(BuildContext context, double radius, Widget child) {
     final cs = Theme.of(context).colorScheme;
-    Widget card(Widget child, double radius) => Material(
-          color: floating
-              ? cs.surfaceContainer.withValues(alpha: 0.95)
-              : cs.surfaceContainer,
-          elevation: floating ? 3 : 0,
-          borderRadius: BorderRadius.circular(radius),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(radius),
+      side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.45)),
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: const [
+          BoxShadow(color: Color(0x55000000), blurRadius: 24, offset: Offset(0, 8)),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Material(
+            color: cs.surfaceContainer.withValues(alpha: 0.72),
+            shape: shape,
             child: child,
           ),
-        );
+        ),
+      ),
+    );
+  }
+
+  Widget _controlsSeparated(BuildContext context, {required bool floating}) {
+    final cs = Theme.of(context).colorScheme;
+    Widget card(Widget child, double radius) {
+      final padded = Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        child: child,
+      );
+      if (floating) return _glass(context, radius, padded);
+      return Material(
+        color: cs.surfaceContainer,
+        borderRadius: BorderRadius.circular(radius),
+        child: padded,
+      );
+    }
     return Padding(
       padding: floating ? EdgeInsets.zero : const EdgeInsets.fromLTRB(12, 10, 12, 12),
       child: Column(
@@ -504,26 +538,23 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Widget _controlsJoined(BuildContext context, {required bool floating}) {
     final cs = Theme.of(context).colorScheme;
+    final content = Padding(
+      padding: EdgeInsets.fromLTRB(16, floating ? 12 : 14, 16, 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _seekRow(context),
+          const SizedBox(height: 2),
+          LayoutBuilder(
+              builder: (context, c) => _buttons(context, c.maxWidth)),
+        ],
+      ),
+    );
+    if (floating) return _glass(context, 28, content);
     return Material(
-      color: floating
-          ? cs.surfaceContainer.withValues(alpha: 0.95)
-          : cs.surfaceContainer,
-      elevation: floating ? 3 : 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: floating ? BorderRadius.circular(28) : BorderRadius.zero,
-      ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(16, floating ? 12 : 14, 16, 10),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _seekRow(context),
-            const SizedBox(height: 2),
-            LayoutBuilder(
-                builder: (context, c) => _buttons(context, c.maxWidth)),
-          ],
-        ),
-      ),
+      color: cs.surfaceContainer,
+      shape: const RoundedRectangleBorder(),
+      child: content,
     );
   }
 

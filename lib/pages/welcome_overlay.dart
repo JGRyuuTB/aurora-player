@@ -299,9 +299,11 @@ class _WelcomeOverlayState extends State<WelcomeOverlay> {
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Animación al abrir la aplicación'),
-                    value: app.showSplashAnim,
-                    onChanged: app.setSplashEnabled,
+                    title: const Text('Barra flotante sobre el video'),
+                    subtitle: const Text(
+                        'Desactívala para usar la barra fija inferior.'),
+                    value: app.floatingBar,
+                    onChanged: app.setFloatingBar,
                   ),
                 ],
               ),

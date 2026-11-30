@@ -35,14 +35,9 @@ jobs:
             cp -r /tmp/lib.bak lib
           fi
 
-      - name: Icono y nombre del ejecutable
+      - name: Parchear runner (icono, nombre, sin pantallazo blanco)
         shell: pwsh
-        run: |
-          Copy-Item assets\icon\app_icon.ico windows\runner\resources\app_icon.ico -Force
-          $rc = 'windows\runner\Runner.rc'
-          (Get-Content $rc -Raw) -replace '"FileDescription", "[^"]*"','"FileDescription", "XLC M3 Player"' -replace '"ProductName", "[^"]*"','"ProductName", "XLC M3 Player"' | Set-Content $rc
-          $cpp = 'windows\runner\main.cpp'
-          (Get-Content $cpp -Raw) -replace 'L"xlc_m3_player"','L"XLC M3 Player"' | Set-Content $cpp
+        run: ./tools/patch_windows_runner.ps1
 
       - name: Dependencias
         run: flutter pub get
@@ -58,62 +53,37 @@ jobs:
             Copy-Item "$env:SystemRoot\System32\$d" build\windows\x64\runner\Release\ -ErrorAction SilentlyContinue
           }
 
-      - name: Empaquetar ZIP
+      - name: Instalar NSIS
         shell: pwsh
-        run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath XLC-M3-Player-windows-x64.zip
-
-      - name: Preparar certificado de firma (MSIX)
-        shell: pwsh
-        env:
-          PFX_B64: ${{ secrets.MSIX_PFX_BASE64 }}
-          PFX_PASS: ${{ secrets.MSIX_PFX_PASSWORD }}
         run: |
-          if ($env:PFX_B64) {
-            [IO.File]::WriteAllBytes('cert.pfx', [Convert]::FromBase64String($env:PFX_B64))
-            $pass = $env:PFX_PASS
-          } else {
-            $pass = 'tmp' + [guid]::NewGuid().ToString('N')
-            $c = New-SelfSignedCertificate -Type Custom -Subject 'CN=JGRyuuTB' -KeyUsage DigitalSignature -FriendlyName 'XLC M3 Player' -CertStoreLocation 'Cert:\CurrentUser\My' -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}') -NotAfter (Get-Date).AddYears(3)
-            Export-PfxCertificate -Cert $c -FilePath cert.pfx -Password (ConvertTo-SecureString $pass -AsPlainText -Force) | Out-Null
-            Write-Host "::warning::Faltan los secretos MSIX_PFX_BASE64/MSIX_PFX_PASSWORD: se usó un certificado temporal y las actualizaciones automáticas no funcionarán. Ejecuta tools/crear_certificado.ps1 una vez."
-          }
-          Write-Host "::add-mask::$pass"
-          $x = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new((Resolve-Path cert.pfx).Path, $pass)
-          New-Item -ItemType Directory -Force dist | Out-Null
-          [IO.File]::WriteAllBytes('dist/XLC-M3-Player.cer', $x.Export('Cert'))
-          "PFX_PASS=$pass" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          "PUBLISHER=$($x.Subject)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          choco install nsis -y --no-progress
+          "C:\Program Files (x86)\NSIS" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
 
-      - name: Crear instalador MSIX
+      - name: Crear instalador (.exe)
+        id: installer
         shell: pwsh
         run: |
           $v = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([\d\.]+)').Matches[0].Groups[1].Value
-          dart run msix:create --build-windows false --certificate-path cert.pfx --certificate-password $env:PFX_PASS --publisher "$env:PUBLISHER" --version "$v.0" --output-path dist --output-name XLC-M3-Player --install-certificate false
-          Copy-Item msix\Instalar_XLC_M3_Player.* dist\
+          $root = (Get-Location).Path
+          makensis /V2 "/DVERSION=$v" "/DSRC=$root\build\windows\x64\runner\Release" "/DICON=$root\assets\icon\app_icon.ico" "/DOUT=$root\XLC-M3-Player-Setup.exe" installer\xlc_m3_player.nsi
+          if (-not (Test-Path XLC-M3-Player-Setup.exe)) { throw 'No se generó el instalador' }
+          "version=$v" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
 
-      - name: Subir artefacto (ZIP portátil)
+      - name: Subir artefacto (instalador)
         uses: actions/upload-artifact@v4
         with:
-          name: XLC-M3-Player-windows-x64
-          path: XLC-M3-Player-windows-x64.zip
+          name: XLC-M3-Player-Setup
+          path: XLC-M3-Player-Setup.exe
 
-      - name: Subir artefacto (instalador MSIX)
-        uses: actions/upload-artifact@v4
-        with:
-          name: XLC-M3-Player-MSIX
-          path: |
-            dist/XLC-M3-Player.msix
-            dist/XLC-M3-Player.cer
-            dist/Instalar_XLC_M3_Player.bat
-            dist/Instalar_XLC_M3_Player.ps1
-
-      - name: Publicar release (al crear un tag v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      # Publica (o actualiza) el Release v<version> solo con el instalador .exe.
+      # Se ejecuta en cada push a main/master, en tags v* y en ejecución manual.
+      - name: Publicar Release (solo el .exe)
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            XLC-M3-Player-windows-x64.zip
-            dist/XLC-M3-Player.msix
-            dist/XLC-M3-Player.cer
-            dist/Instalar_XLC_M3_Player.bat
-            dist/Instalar_XLC_M3_Player.ps1
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v{0}', steps.installer.outputs.version) }}
+          target_commitish: ${{ github.sha }}
+          name: XLC M3 Player ${{ steps.installer.outputs.version }}
+          files: XLC-M3-Player-Setup.exe
+          make_latest: true
+          fail_on_unmatched_files: true
