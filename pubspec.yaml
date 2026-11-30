@@ -1,0 +1,22 @@
+name: aurora_player
+description: Reproductor de video para Windows con Material Design 3
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  media_kit: ^1.1.11
+  media_kit_video: ^1.2.5
+  media_kit_libs_windows_video: ^1.0.11
+  file_picker: ^8.1.2
+  dynamic_color: ^1.7.0
+  window_manager: ">=0.4.3 <1.0.0"
+  desktop_drop: ">=0.5.0 <1.0.0"
+  shared_preferences: ^2.3.2
+
+flutter:
+  uses-material-design: true
