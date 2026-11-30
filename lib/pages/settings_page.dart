@@ -318,6 +318,14 @@ class SettingsPage extends StatelessWidget {
                     const SizedBox(height: 4),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
+                      title: const Text('Barras compactas'),
+                      subtitle: const Text(
+                          'Reduce la altura de las barras superior e inferior para dejar más área al video.'),
+                      value: app.compactBars,
+                      onChanged: app.setCompactBars,
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
                       title: const Text('Barra de progreso separada'),
                       subtitle: const Text(
                           'Muestra la barra de búsqueda en su propia tarjeta, aparte de los botones.'),

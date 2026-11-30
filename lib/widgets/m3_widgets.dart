@@ -365,6 +365,8 @@ class _M3SliderState extends State<M3Slider> with TickerProviderStateMixin {
   late final AnimationController _amp = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 400));
 
+  final _bubbleCtl = OverlayPortalController();
+  final _link = LayerLink();
   bool _dragging = false;
   bool _hover = false;
   double _frac = 0;
@@ -440,7 +442,20 @@ class _M3SliderState extends State<M3Slider> with TickerProviderStateMixin {
       final showBubble = widget.labelBuilder != null && (_dragging || _hover);
       final bx = pad + inner * bubbleFrac;
 
-      return MouseRegion(
+      if (widget.labelBuilder != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          if (showBubble && !_bubbleCtl.isShowing) {
+            _bubbleCtl.show();
+          } else if (!showBubble && _bubbleCtl.isShowing) {
+            _bubbleCtl.hide();
+          }
+        });
+      }
+
+      return CompositedTransformTarget(
+        link: _link,
+        child: MouseRegion(
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
         onHover: (e) => setState(() => _hoverFrac = fracAt(e.localPosition.dx)),
@@ -502,39 +517,51 @@ class _M3SliderState extends State<M3Slider> with TickerProviderStateMixin {
                   ),
                 ),
                 if (widget.labelBuilder != null)
-                  Positioned(
-                    left: bx - 34,
-                    top: -38,
-                    child: IgnorePointer(
-                      child: AnimatedOpacity(
-                        opacity: showBubble ? 1 : 0,
-                        duration: const Duration(milliseconds: 150),
-                        child: AnimatedScale(
-                          scale: showBubble ? 1 : 0.8,
-                          alignment: Alignment.bottomCenter,
-                          duration: const Duration(milliseconds: 150),
-                          curve: Curves.easeOutBack,
-                          child: Container(
-                            width: 68,
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            decoration: BoxDecoration(
-                              color: cs.inverseSurface,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              widget.labelBuilder!(bubbleFrac * maxV),
-                              textAlign: TextAlign.center,
-                              style: tt.labelMedium
-                                  ?.copyWith(color: cs.onInverseSurface),
+                  OverlayPortal(
+                    controller: _bubbleCtl,
+                    overlayChildBuilder: (ctx) {
+                      // La burbuja vive en el Overlay: nunca la recorta la barra
+                      // y se mantiene dentro de los bordes de la ventana.
+                      final box = context.findRenderObject() as RenderBox?;
+                      final screenW = MediaQuery.of(ctx).size.width;
+                      var dx = bx - 34;
+                      if (box != null && box.hasSize) {
+                        final gx = box.localToGlobal(Offset.zero).dx;
+                        dx = (gx + bx - 34).clamp(8.0, math.max(8.0, screenW - 76)) - gx;
+                      }
+                      return CompositedTransformFollower(
+                        link: _link,
+                        showWhenUnlinked: false,
+                        targetAnchor: Alignment.topLeft,
+                        followerAnchor: Alignment.bottomLeft,
+                        offset: Offset(dx, -4),
+                        child: IgnorePointer(
+                          child: Align(
+                            alignment: Alignment.topLeft,
+                            child: Container(
+                              width: 68,
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              decoration: BoxDecoration(
+                                color: cs.inverseSurface,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                widget.labelBuilder!(bubbleFrac * maxV),
+                                textAlign: TextAlign.center,
+                                style: tt.labelMedium
+                                    ?.copyWith(color: cs.onInverseSurface),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
+                      );
+                    },
+                    child: const SizedBox.shrink(),
                   ),
               ],
             ),
           ),
+        ),
         ),
       );
     });
@@ -685,7 +712,7 @@ class _MorphPlayButtonState extends State<MorphPlayButton>
                   icon: AnimatedIcons.play_pause,
                   progress: _icon,
                   color: cs.onPrimary,
-                  size: 30,
+                  size: widget.size * 0.54,
                 ),
               ),
             ),

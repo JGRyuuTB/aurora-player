@@ -63,6 +63,32 @@ class XlcMenuBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!app.compactBars) return _build(context);
+    final th = Theme.of(context);
+    return Theme(
+      data: th.copyWith(
+        menuBarTheme: MenuBarThemeData(
+          style: th.menuBarTheme.style?.copyWith(
+            minimumSize: const WidgetStatePropertyAll(Size(0, 30)),
+            maximumSize: const WidgetStatePropertyAll(Size(double.infinity, 30)),
+            padding: const WidgetStatePropertyAll(
+                EdgeInsets.symmetric(horizontal: 4)),
+          ),
+        ),
+        menuButtonTheme: MenuButtonThemeData(
+          style: th.menuButtonTheme.style?.copyWith(
+            visualDensity: VisualDensity.compact,
+            minimumSize: const WidgetStatePropertyAll(Size(0, 30)),
+            padding: const WidgetStatePropertyAll(
+                EdgeInsets.symmetric(horizontal: 10)),
+          ),
+        ),
+      ),
+      child: Builder(builder: _build),
+    );
+  }
+
+  Widget _build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final p = app.player;
 
@@ -333,6 +359,11 @@ class XlcMenuBar extends StatelessWidget {
                       icon: Icons.picture_in_picture_alt_rounded,
                       checked: app.floatingBar,
                       onPressed: () => app.setFloatingBar(!app.floatingBar)),
+                  _item(context,
+                      label: 'Barras compactas',
+                      icon: Icons.density_small_rounded,
+                      checked: app.compactBars,
+                      onPressed: () => app.setCompactBars(!app.compactBars)),
                   _item(context,
                       label: 'Barra de progreso separada',
                       icon: Icons.splitscreen_rounded,

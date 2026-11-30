@@ -14,16 +14,22 @@ function Patch($file, $scriptBlock) {
   if ($new -ne $text) { Set-Content -Path $path -Value $new -NoNewline -Encoding utf8 }
 }
 
-# main.cpp: titulo de la ventana
+# main.cpp: titulo de la ventana y ventana oculta (SW_HIDE) hasta el primer frame
 Patch 'main.cpp' {
   param($t)
-  $t -replace 'L"xlc_m3_player"', 'L"XLC M3 Player"'
+  $t = $t -replace 'L"xlc_m3_player"', 'L"XLC M3 Player"'
+  if ($t -notmatch 'SW_HIDE') {
+    $t = $t -replace '(window\.SetQuitOnClose\(true\);)', ('$1' + [Environment]::NewLine + '  ::ShowWindow(window.GetHandle(), SW_HIDE);')
+  }
+  $t
 }
 
 # win32_window.cpp: brocha de fondo oscura (#121212) en lugar del blanco del sistema
+# y la ventana se crea oculta (sin WS_VISIBLE).
 Patch 'win32_window.cpp' {
   param($t)
-  $t -replace 'window_class\.hbrBackground\s*=\s*[^;]+;', 'window_class.hbrBackground = CreateSolidBrush(RGB(18, 18, 18));'
+  $t = $t -replace 'window_class\.hbrBackground\s*=\s*[^;]+;', 'window_class.hbrBackground = CreateSolidBrush(RGB(18, 18, 18));'
+  $t -replace 'WS_OVERLAPPEDWINDOW\s*\|\s*WS_VISIBLE', 'WS_OVERLAPPEDWINDOW'
 }
 
 # flutter_window.cpp: no mostrar la ventana en el primer frame del motor;

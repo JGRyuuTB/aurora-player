@@ -26,20 +26,35 @@ class _PlayerPageState extends State<PlayerPage> {
   Timer? _hideTimer;
   Timer? _scrubTimer;
   String? _lastPath;
+  bool _barHover = false;
+  StreamSubscription<bool>? _playSub;
 
   AppState get app => widget.app;
+  bool get _compact => app.compactBars;
   Player get p => app.player;
 
   @override
   void initState() {
     super.initState();
     app.addListener(_onApp);
+    // Pausado: la barra y el cursor se quedan visibles; reproduciendo: se
+    // ocultan tras unos segundos sin actividad.
+    _playSub = p.stream.playing.listen((playing) {
+      if (!mounted) return;
+      if (playing) {
+        _poke();
+      } else {
+        _hideTimer?.cancel();
+        if (!_overlay) setState(() => _overlay = true);
+      }
+    });
     _poke();
   }
 
   @override
   void dispose() {
     app.removeListener(_onApp);
+    _playSub?.cancel();
     _hideTimer?.cancel();
     _scrubTimer?.cancel();
     super.dispose();
@@ -56,7 +71,9 @@ class _PlayerPageState extends State<PlayerPage> {
     if (!_overlay) setState(() => _overlay = true);
     _hideTimer?.cancel();
     _hideTimer = Timer(const Duration(seconds: 3), () {
-      if (mounted && p.state.playing) setState(() => _overlay = false);
+      if (mounted && p.state.playing && !_barHover && _scrub == null) {
+        setState(() => _overlay = false);
+      }
     });
   }
 
@@ -91,7 +108,8 @@ class _PlayerPageState extends State<PlayerPage> {
                   : KeyedSubtree(
                       key: const ValueKey('empty'),
                       child: Padding(
-                        padding: EdgeInsets.only(bottom: floating ? 150 : 0),
+                        padding: EdgeInsets.only(
+                            bottom: floating ? (_compact ? 100 : 150) : 0),
                         child: _emptyState(context),
                       )),
             ),
@@ -103,9 +121,9 @@ class _PlayerPageState extends State<PlayerPage> {
               stage,
               if (floating)
                 Positioned(
-                  left: fs ? 24 : 16,
-                  right: fs ? 24 : 16,
-                  bottom: fs ? 24 : 16,
+                  left: fs ? (_compact ? 16 : 24) : (_compact ? 10 : 16),
+                  right: fs ? (_compact ? 16 : 24) : (_compact ? 10 : 16),
+                  bottom: fs ? (_compact ? 16 : 24) : (_compact ? 10 : 16),
                   child: IgnorePointer(
                     ignoring: !showOverlay,
                     child: AnimatedSlide(
@@ -116,6 +134,11 @@ class _PlayerPageState extends State<PlayerPage> {
                         opacity: showOverlay ? 1 : 0,
                         duration: const Duration(milliseconds: 250),
                         child: MouseRegion(
+                          onEnter: (_) => _barHover = true,
+                          onExit: (_) {
+                            _barHover = false;
+                            _poke();
+                          },
                           onHover: (_) => _poke(),
                           child: Center(
                             child: ConstrainedBox(
@@ -228,25 +251,6 @@ class _PlayerPageState extends State<PlayerPage> {
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 24),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                children: [
-                  for (final (i, f) in const [
-                    'MP4', 'MKV', 'AVI', 'WEBM', 'MOV', 'FLV', 'MP3', 'FLAC',
-                  ].indexed)
-                    FadeSlideIn(
-                      index: 4 + i,
-                      from: const Offset(0, 14),
-                      child: Chip(
-                        label: Text(f),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ),
-                ],
               ),
             ],
           ),
@@ -364,8 +368,8 @@ class _PlayerPageState extends State<PlayerPage> {
             ),
             // Título
             Positioned(
-              top: 16,
-              left: 16,
+              top: _compact ? 10 : 16,
+              left: _compact ? 10 : 16,
               right: 260,
               child: IgnorePointer(
                 child: AnimatedSlide(
@@ -381,8 +385,9 @@ class _PlayerPageState extends State<PlayerPage> {
                         color: cs.surfaceContainerHigh.withValues(alpha: 0.92),
                         borderRadius: BorderRadius.circular(16),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 8),
+                          padding: EdgeInsets.symmetric(
+                              horizontal: _compact ? 12 : 16,
+                              vertical: _compact ? 4 : 8),
                           child: Text(
                             fileNameOf(app.currentPath ?? ''),
                             maxLines: 1,
@@ -467,7 +472,7 @@ class _PlayerPageState extends State<PlayerPage> {
   // ───────────────────────── Controles ─────────────────────────
 
   Widget _controls(BuildContext context, {required bool floating}) {
-    return AnimatedSize(
+    Widget bar = AnimatedSize(
       duration: const Duration(milliseconds: 260),
       curve: Curves.easeOutCubic,
       alignment: Alignment.bottomCenter,
@@ -475,6 +480,25 @@ class _PlayerPageState extends State<PlayerPage> {
           ? _controlsSeparated(context, floating: floating)
           : _controlsJoined(context, floating: floating),
     );
+    if (_compact) {
+      final th = Theme.of(context);
+      bar = Theme(
+        data: th.copyWith(
+          visualDensity: VisualDensity.compact,
+          iconButtonTheme: IconButtonThemeData(
+            style: IconButton.styleFrom(
+              padding: const EdgeInsets.all(5),
+              minimumSize: const Size(32, 32),
+              iconSize: 20,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+            ),
+          ),
+        ),
+        child: bar,
+      );
+    }
+    return bar;
   }
 
   /// Tarjeta translúcida con desenfoque (Material 3) para la barra flotante.
@@ -509,7 +533,9 @@ class _PlayerPageState extends State<PlayerPage> {
     final cs = Theme.of(context).colorScheme;
     Widget card(Widget child, double radius) {
       final padded = Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        padding: _compact
+            ? const EdgeInsets.fromLTRB(14, 2, 14, 2)
+            : const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: child,
       );
       if (floating) return _glass(context, radius, padded);
@@ -520,12 +546,16 @@ class _PlayerPageState extends State<PlayerPage> {
       );
     }
     return Padding(
-      padding: floating ? EdgeInsets.zero : const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      padding: floating
+          ? EdgeInsets.zero
+          : (_compact
+              ? const EdgeInsets.fromLTRB(8, 4, 8, 6)
+              : const EdgeInsets.fromLTRB(12, 10, 12, 12)),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           card(_seekRow(context), 24),
-          const SizedBox(height: 8),
+          SizedBox(height: _compact ? 4 : 8),
           card(
             LayoutBuilder(
                 builder: (context, c) => _buttons(context, c.maxWidth)),
@@ -539,12 +569,14 @@ class _PlayerPageState extends State<PlayerPage> {
   Widget _controlsJoined(BuildContext context, {required bool floating}) {
     final cs = Theme.of(context).colorScheme;
     final content = Padding(
-      padding: EdgeInsets.fromLTRB(16, floating ? 12 : 14, 16, 10),
+      padding: _compact
+          ? EdgeInsets.fromLTRB(14, floating ? 6 : 8, 14, 4)
+          : EdgeInsets.fromLTRB(16, floating ? 12 : 14, 16, 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           _seekRow(context),
-          const SizedBox(height: 2),
+          SizedBox(height: _compact ? 0 : 2),
           LayoutBuilder(
               builder: (context, c) => _buttons(context, c.maxWidth)),
         ],
@@ -595,6 +627,7 @@ class _PlayerPageState extends State<PlayerPage> {
                       child: M3Slider(
                         key: ValueKey(app.progressStyle),
                         style: app.progressStyle,
+                        height: _compact ? 28 : 40,
                         wavy: app.progressStyle == ProgressStyle.wave,
                         active: app.playing,
                         value: value,
@@ -654,6 +687,7 @@ class _PlayerPageState extends State<PlayerPage> {
           final playing = s.data ?? false;
           return MorphPlayButton(
             playing: playing,
+            size: _compact ? 42 : 56,
             tooltip: playing ? 'Pausa (Espacio)' : 'Reproducir (Espacio)',
             onPressed: app.togglePlay,
           );
@@ -716,7 +750,7 @@ class _PlayerPageState extends State<PlayerPage> {
     ];
 
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
+      padding: EdgeInsets.only(top: _compact ? 0 : 4),
       child: Row(
         children: [
           // Transporte: el botón principal respira un poco más que el resto.
@@ -867,7 +901,7 @@ class _PlayerPageState extends State<PlayerPage> {
               child: M3Slider(
                 value: v,
                 max: 100,
-                height: 32,
+                height: _compact ? 24 : 32,
                 onChanged: (x) {
                   app.setVolume(x);
                   _poke();

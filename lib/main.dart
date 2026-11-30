@@ -47,7 +47,10 @@ Future<void> main(List<String> args) async {
 
   final state = AppState(prefs, accent);
   runApp(XlcApp(state: state));
-  WidgetsBinding.instance.addPostFrameCallback((_) async {
+  // La ventana nativa sigue oculta hasta que Flutter ya rasterizó su primer
+  // frame: no se ve ninguna ventana negra/blanca vacía al abrir.
+  WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) async {
+    await Future<void>.delayed(const Duration(milliseconds: 120));
     await windowManager.show();
     await windowManager.focus();
   });

@@ -80,6 +80,7 @@ class AppState extends ChangeNotifier {
     showWelcome = !onboarded;
     separateSeek = _prefs.getBool('separateSeek') ?? true;
     floatingBar = _prefs.getBool('floatingBar') ?? true;
+    compactBars = _prefs.getBool('compactBars') ?? false;
     progressStyle = ProgressStyle.values[
         (_prefs.getInt('progressStyle') ?? ProgressStyle.wave.index)
             .clamp(0, ProgressStyle.values.length - 1)
@@ -140,6 +141,9 @@ class AppState extends ChangeNotifier {
 
   /// true: barra flotante sobre el video; false: barra fija bajo el video.
   late bool floatingBar;
+
+  /// Barras superior e inferior más bajas (más área para el video).
+  late bool compactBars;
 
   /// Estilo visual de la barra de progreso (persistente).
   late ProgressStyle progressStyle;
@@ -476,6 +480,12 @@ class AppState extends ChangeNotifier {
   void setProgressStyle(ProgressStyle v) {
     progressStyle = v;
     _prefs.setInt('progressStyle', v.index);
+    notifyListeners();
+  }
+
+  void setCompactBars(bool v) {
+    compactBars = v;
+    _prefs.setBool('compactBars', v);
     notifyListeners();
   }
 
