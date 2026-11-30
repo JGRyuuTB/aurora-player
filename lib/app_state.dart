@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
@@ -16,56 +19,260 @@ const kPalette = <(String, Color)>[
   ('Rosa', Color(0xFFC2185B)),
 ];
 
+const kMediaExtensions = <String>[
+  'mp4', 'mkv', 'avi', 'webm', 'mov', 'flv', 'wmv', 'm4v', 'mpg', 'mpeg',
+  'ts', 'm2ts', '3gp', 'ogv', 'mp3', 'flac', 'wav', 'ogg', 'm4a', 'aac', 'opus',
+];
+
+const kSpeeds = <double>[0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0];
+
 String fileNameOf(String path) => path.split(RegExp(r'[\\/]')).last;
+
+String speedLabel(double r) =>
+    '${r == r.roundToDouble() ? r.toStringAsFixed(0) : r}x';
+
+IconData volumeIcon(double v) => v <= 0
+    ? Icons.volume_off_rounded
+    : v < 40
+        ? Icons.volume_down_rounded
+        : Icons.volume_up_rounded;
+
+enum RepeatMode { none, all, one }
+
+/// Mensaje en pantalla (OSD) estilo VLC.
+class Osd {
+  const Osd(this.id, this.icon, this.text, [this.progress]);
+  final int id;
+  final IconData icon;
+  final String text;
+  final double? progress;
+}
+
+class TrackEntry {
+  const TrackEntry(this.label, this.selected, this.onTap);
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+}
+
+String _trackLabel(String id, String? title, String? lang) {
+  if (id == 'auto') return 'Automático';
+  if (id == 'no') return 'Desactivado';
+  if (title != null && title.isNotEmpty && lang != null && lang.isNotEmpty) {
+    return '$title ($lang)';
+  }
+  return title ?? lang ?? 'Pista $id';
+}
 
 class AppState extends ChangeNotifier {
   AppState(this._prefs) {
-    themeMode = ThemeMode.values[(_prefs.getInt('themeMode') ?? 0).clamp(0, 2)];
-    paletteIndex = (_prefs.getInt('palette') ?? 0).clamp(0, kPalette.length - 1);
+    themeMode = ThemeMode.values[(_prefs.getInt('themeMode') ?? 0).clamp(0, 2).toInt()];
+    paletteIndex =
+        (_prefs.getInt('palette') ?? 0).clamp(0, kPalette.length - 1).toInt();
     useSystemAccent = _prefs.getBool('systemAccent') ?? true;
+    showPlaylist = _prefs.getBool('showPlaylist') ?? false;
     recents = List.of(_prefs.getStringList('recents') ?? const []);
     player = Player();
     controller = VideoController(player);
     player.setVolume(_prefs.getDouble('volume') ?? 100);
+    _subs.addAll([
+      player.stream.playlist.listen(_onPlaylist),
+      player.stream.playing.listen((v) {
+        playing = v;
+        notifyListeners();
+      }),
+      player.stream.tracks.listen((_) => notifyListeners()),
+      player.stream.track.listen((_) => notifyListeners()),
+      player.stream.rate.listen((_) => notifyListeners()),
+    ]);
   }
 
   final SharedPreferences _prefs;
   late final Player player;
   late final VideoController controller;
+  final _subs = <StreamSubscription>[];
+
+  final messengerKey = GlobalKey<ScaffoldMessengerState>();
 
   late ThemeMode themeMode;
   late int paletteIndex;
   late bool useSystemAccent;
   late List<String> recents;
 
+  // Lista de reproducción (fuente de verdad: el propio reproductor)
+  List<String> playlist = [];
+  int index = 0;
   String? currentPath;
-  int pageIndex = 0;
+  bool playing = false;
+  bool _stopped = false;
+
+  // Interfaz
+  bool showPlaylist = false;
+  bool minimal = false;
   bool fullscreen = false;
-  bool loop = false;
+  bool alwaysOnTop = false;
+  BoxFit fit = BoxFit.contain;
+  RepeatMode repeat = RepeatMode.none;
+  bool shuffle = false;
+  double _lastVolume = 100;
+
+  // OSD
+  final osd = ValueNotifier<Osd?>(null);
+  final bump = ValueNotifier<Osd?>(null);
+  Timer? _osdTimer;
+  Timer? _bumpTimer;
+  int _osdId = 0;
 
   Color get seed => kPalette[paletteIndex].$2;
+  bool get hasMedia => currentPath != null;
 
-  void setPage(int i) {
-    pageIndex = i;
+  // ───────────────────────── Utilidades de interfaz ─────────────────────────
+
+  void toast(String msg) {
+    messengerKey.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  void showOsd(IconData icon, String text, {double? progress}) {
+    osd.value = Osd(++_osdId, icon, text, progress);
+    _osdTimer?.cancel();
+    _osdTimer = Timer(const Duration(milliseconds: 1300), () => osd.value = null);
+  }
+
+  void showBump(IconData icon) {
+    bump.value = Osd(++_osdId, icon, '');
+    _bumpTimer?.cancel();
+    _bumpTimer = Timer(const Duration(milliseconds: 700), () => bump.value = null);
+  }
+
+  // ───────────────────────── Lista de reproducción ─────────────────────────
+
+  void _onPlaylist(Playlist pl) {
+    if (_stopped && pl.medias.isEmpty) return;
+    playlist = pl.medias.map((m) => m.uri).toList();
+    index = pl.index;
+    if (playlist.isEmpty) {
+      currentPath = null;
+      windowManager.setTitle('Aurora Player');
+    } else {
+      currentPath = playlist[index.clamp(0, playlist.length - 1).toInt()];
+      windowManager.setTitle('${fileNameOf(currentPath!)} - Aurora Player');
+    }
     notifyListeners();
+  }
+
+  bool _isMedia(String path) {
+    final i = path.lastIndexOf('.');
+    return i >= 0 && kMediaExtensions.contains(path.substring(i + 1).toLowerCase());
+  }
+
+  void _addRecents(Iterable<String> paths) {
+    for (final path in paths) {
+      recents
+        ..remove(path)
+        ..insert(0, path);
+    }
+    if (recents.length > 20) recents.removeRange(20, recents.length);
+    _prefs.setStringList('recents', recents);
   }
 
   Future<void> pickAndOpen() async {
-    final r = await FilePicker.platform.pickFiles(type: FileType.video);
-    final path = r?.files.single.path;
-    if (path != null) await openFile(path);
+    final r = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: kMediaExtensions,
+      allowMultiple: true,
+    );
+    final paths = r?.files.map((f) => f.path).whereType<String>().toList();
+    if (paths != null && paths.isNotEmpty) await openFiles(paths);
   }
 
-  Future<void> openFile(String path) async {
-    currentPath = path;
-    pageIndex = 0;
-    recents
-      ..remove(path)
-      ..insert(0, path);
-    if (recents.length > 15) recents.removeRange(15, recents.length);
-    await _prefs.setStringList('recents', recents);
+  Future<void> pickAndAdd() async {
+    final r = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: kMediaExtensions,
+      allowMultiple: true,
+    );
+    final paths = r?.files.map((f) => f.path).whereType<String>().toList();
+    if (paths != null && paths.isNotEmpty) await openFiles(paths, append: true);
+  }
+
+  Future<List<String>> _scanFolder() async {
+    final dir = await FilePicker.platform.getDirectoryPath();
+    if (dir == null) return [];
+    final files = Directory(dir)
+        .listSync()
+        .whereType<File>()
+        .map((f) => f.path)
+        .where(_isMedia)
+        .toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    if (files.isEmpty) toast('No hay videos ni audios en esa carpeta');
+    return files;
+  }
+
+  Future<void> pickFolderAndOpen() async {
+    final files = await _scanFolder();
+    if (files.isNotEmpty) await openFiles(files);
+  }
+
+  Future<void> pickFolderAndAdd() async {
+    final files = await _scanFolder();
+    if (files.isNotEmpty) await openFiles(files, append: true);
+  }
+
+  Future<void> openFile(String path) => openFiles([path]);
+
+  Future<void> openFiles(List<String> paths, {bool append = false}) async {
+    if (paths.isEmpty) return;
+    _addRecents(paths);
+    if (append && playlist.isNotEmpty && !_stopped) {
+      for (final p in paths) {
+        await player.add(Media(p));
+      }
+      toast(paths.length == 1
+          ? 'Agregado a la lista'
+          : '${paths.length} elementos agregados a la lista');
+      notifyListeners();
+      return;
+    }
+    _stopped = false;
+    playlist = List.of(paths);
+    index = 0;
+    currentPath = paths.first;
     notifyListeners();
-    await player.open(Media(path));
+    await player.open(Playlist(paths.map((e) => Media(e)).toList()));
+  }
+
+  Future<void> playIndex(int i) async {
+    if (i < 0 || i >= playlist.length) return;
+    if (_stopped || player.state.playlist.medias.isEmpty) {
+      _stopped = false;
+      await player.open(
+          Playlist(playlist.map((e) => Media(e)).toList(), index: i));
+    } else {
+      await player.jump(i);
+    }
+  }
+
+  Future<void> removeFromPlaylist(int i) async {
+    if (i < 0 || i >= playlist.length) return;
+    if (_stopped) {
+      playlist.removeAt(i);
+      notifyListeners();
+      return;
+    }
+    await player.remove(i);
+  }
+
+  Future<void> clearPlaylist() async {
+    _stopped = true;
+    await player.stop();
+    playlist = [];
+    index = 0;
+    currentPath = null;
+    windowManager.setTitle('Aurora Player');
+    notifyListeners();
   }
 
   Future<void> removeRecent(String path) async {
@@ -80,15 +287,131 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ───────────────────────── Transporte ─────────────────────────
+
+  Future<void> togglePlay() async {
+    if (currentPath == null) {
+      if (playlist.isNotEmpty) {
+        await playIndex(index);
+      } else {
+        await pickAndOpen();
+      }
+      return;
+    }
+    final was = player.state.playing;
+    await player.playOrPause();
+    showBump(was ? Icons.pause_rounded : Icons.play_arrow_rounded);
+  }
+
+  Future<void> stop() async {
+    if (currentPath == null) return;
+    _stopped = true;
+    await player.stop();
+    currentPath = null;
+    windowManager.setTitle('Aurora Player');
+    showOsd(Icons.stop_rounded, 'Detenido');
+    notifyListeners();
+  }
+
+  Future<void> next() async {
+    if (playlist.isEmpty) return;
+    if (currentPath == null) return playIndex(index);
+    await player.next();
+    showOsd(Icons.skip_next_rounded, 'Siguiente');
+  }
+
+  Future<void> previous() async {
+    if (playlist.isEmpty) return;
+    if (currentPath == null) return playIndex(index);
+    // Como VLC: si ya avanzó unos segundos, vuelve al inicio del elemento.
+    if (player.state.position > const Duration(seconds: 3)) {
+      await player.seek(Duration.zero);
+      showOsd(Icons.skip_previous_rounded, 'Inicio');
+    } else {
+      await player.previous();
+      showOsd(Icons.skip_previous_rounded, 'Anterior');
+    }
+  }
+
+  void seekBy(int seconds) {
+    final max = player.state.duration;
+    var target = player.state.position + Duration(seconds: seconds);
+    if (target < Duration.zero) target = Duration.zero;
+    if (max > Duration.zero && target > max) target = max;
+    player.seek(target);
+    final abs = seconds.abs();
+    final label = abs >= 60 ? '${abs ~/ 60} min' : '$abs s';
+    showOsd(
+      seconds > 0 ? Icons.fast_forward_rounded : Icons.fast_rewind_rounded,
+      '${seconds > 0 ? '+' : '-'}$label',
+    );
+  }
+
+  // ───────────────────────── Volumen / velocidad ─────────────────────────
+
   void setVolume(double v) {
     final value = v.clamp(0.0, 100.0).toDouble();
     player.setVolume(value);
     _prefs.setDouble('volume', value);
   }
 
-  Future<void> toggleLoop() async {
-    loop = !loop;
-    await player.setPlaylistMode(loop ? PlaylistMode.single : PlaylistMode.none);
+  void volumeBy(double delta) {
+    final v = (player.state.volume + delta).clamp(0.0, 100.0).toDouble();
+    setVolume(v);
+    showOsd(volumeIcon(v), '${v.round()} %', progress: v / 100);
+  }
+
+  void toggleMute() {
+    if (player.state.volume > 0) {
+      _lastVolume = player.state.volume;
+      setVolume(0);
+      showOsd(Icons.volume_off_rounded, 'Silenciado', progress: 0);
+    } else {
+      final v = _lastVolume == 0 ? 100.0 : _lastVolume;
+      setVolume(v);
+      showOsd(volumeIcon(v), '${v.round()} %', progress: v / 100);
+    }
+  }
+
+  void setRate(double r) {
+    player.setRate(r);
+    showOsd(Icons.speed_rounded, 'Velocidad ${speedLabel(r)}');
+  }
+
+  void rateStep(int dir) {
+    final cur = player.state.rate;
+    var i = 0;
+    for (var k = 0; k < kSpeeds.length; k++) {
+      if ((kSpeeds[k] - cur).abs() < (kSpeeds[i] - cur).abs()) i = k;
+    }
+    i = (i + dir).clamp(0, kSpeeds.length - 1).toInt();
+    setRate(kSpeeds[i]);
+  }
+
+  // ───────────────────────── Modos ─────────────────────────
+
+  Future<void> cycleRepeat() async {
+    repeat = RepeatMode.values[(repeat.index + 1) % RepeatMode.values.length];
+    await player.setPlaylistMode(switch (repeat) {
+      RepeatMode.none => PlaylistMode.none,
+      RepeatMode.all => PlaylistMode.loop,
+      RepeatMode.one => PlaylistMode.single,
+    });
+    showOsd(
+      repeat == RepeatMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
+      switch (repeat) {
+        RepeatMode.none => 'Repetir: desactivado',
+        RepeatMode.all => 'Repetir: toda la lista',
+        RepeatMode.one => 'Repetir: este elemento',
+      },
+    );
+    notifyListeners();
+  }
+
+  Future<void> toggleShuffle() async {
+    shuffle = !shuffle;
+    await player.setShuffle(shuffle);
+    showOsd(Icons.shuffle_rounded, shuffle ? 'Aleatorio: activado' : 'Aleatorio: desactivado');
     notifyListeners();
   }
 
@@ -99,6 +422,71 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> toggleFullscreen() => setFullscreen(!fullscreen);
+
+  void setShowPlaylist(bool v) {
+    showPlaylist = v;
+    _prefs.setBool('showPlaylist', v);
+    notifyListeners();
+  }
+
+  void toggleMinimal() {
+    minimal = !minimal;
+    notifyListeners();
+  }
+
+  Future<void> toggleAlwaysOnTop() async {
+    alwaysOnTop = !alwaysOnTop;
+    await windowManager.setAlwaysOnTop(alwaysOnTop);
+    notifyListeners();
+  }
+
+  void setFit(BoxFit f) {
+    fit = f;
+    showOsd(Icons.aspect_ratio_rounded, switch (f) {
+      BoxFit.cover => 'Video: rellenar',
+      BoxFit.fill => 'Video: estirar',
+      _ => 'Video: ajustar',
+    });
+    notifyListeners();
+  }
+
+  // ───────────────────────── Pistas ─────────────────────────
+
+  List<TrackEntry> audioEntries() => [
+        for (final t in player.state.tracks.audio)
+          TrackEntry(
+            _trackLabel(t.id, t.title, t.language),
+            player.state.track.audio.id == t.id,
+            () {
+              player.setAudioTrack(t);
+            },
+          ),
+      ];
+
+  List<TrackEntry> subtitleEntries() => [
+        for (final t in player.state.tracks.subtitle)
+          TrackEntry(
+            _trackLabel(t.id, t.title, t.language),
+            player.state.track.subtitle.id == t.id,
+            () {
+              player.setSubtitleTrack(t);
+            },
+          ),
+      ];
+
+  Future<void> pickSubtitle() async {
+    final r = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['srt', 'ass', 'ssa', 'vtt', 'sub'],
+    );
+    final path = r?.files.single.path;
+    if (path != null) {
+      await player.setSubtitleTrack(SubtitleTrack.uri(path));
+      showOsd(Icons.subtitles_rounded, 'Subtítulos cargados');
+    }
+  }
+
+  // ───────────────────────── Tema ─────────────────────────
 
   void setThemeMode(ThemeMode m) {
     themeMode = m;
@@ -120,6 +508,11 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    _osdTimer?.cancel();
+    _bumpTimer?.cancel();
     player.dispose();
     super.dispose();
   }

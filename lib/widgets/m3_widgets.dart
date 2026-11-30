@@ -1,0 +1,653 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+String fmtDuration(Duration d) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  final h = d.inHours;
+  final m = d.inMinutes.remainder(60);
+  final s = d.inSeconds.remainder(60);
+  return h > 0 ? '$h:${two(m)}:${two(s)}' : '${two(m)}:${two(s)}';
+}
+
+/// Icono que cambia con animación Material (escala + giro + fundido).
+Widget swapIcon(IconData icon, {double? size, Color? color}) {
+  return AnimatedSwitcher(
+    duration: const Duration(milliseconds: 260),
+    switchInCurve: Curves.easeOutBack,
+    switchOutCurve: Curves.easeIn,
+    transitionBuilder: (child, anim) => RotationTransition(
+      turns: Tween<double>(begin: 0.85, end: 1).animate(anim),
+      child: ScaleTransition(
+        scale: anim,
+        child: FadeTransition(opacity: anim, child: child),
+      ),
+    ),
+    child: Icon(icon, key: ValueKey(icon.codePoint), size: size, color: color),
+  );
+}
+
+// ───────────────────────── Pintor de pista (onda / recta) ─────────────────────────
+
+class _TrackPainter extends CustomPainter {
+  _TrackPainter({
+    required this.start,
+    required this.end,
+    required this.buffer,
+    required this.showHandle,
+    required this.handleWidth,
+    required this.handleHeight,
+    required this.amplitude,
+    required this.phase,
+    required this.active,
+    required this.inactive,
+    required this.bufferColor,
+    required this.thickness,
+  });
+
+  final double start, end, buffer, handleWidth, handleHeight;
+  final double amplitude, phase, thickness;
+  final bool showHandle;
+  final Color active, inactive, bufferColor;
+
+  static const double wavelength = 34;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cy = size.height / 2;
+    final r = thickness / 2;
+    final x0 = r + 2;
+    final x1 = size.width - r - 2;
+    final span = math.max(1.0, x1 - x0);
+    double xAt(double f) => x0 + span * f.clamp(0.0, 1.0).toDouble();
+
+    final hx = xAt(end);
+    final a0 = xAt(start);
+    final gap = showHandle ? handleWidth / 2 + 6 : 5.0;
+    final activeEnd = showHandle ? hx - gap : hx;
+    final inactiveStart = hx + gap;
+
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = thickness
+      ..isAntiAlias = true;
+
+    if (start > 0.001 && a0 - gap > x0) {
+      paint.color = inactive;
+      canvas.drawLine(Offset(x0, cy), Offset(a0 - gap, cy), paint);
+    }
+
+    if (inactiveStart < x1) {
+      paint.color = inactive;
+      canvas.drawLine(Offset(inactiveStart, cy), Offset(x1, cy), paint);
+      final bx = xAt(buffer);
+      if (bx > inactiveStart + 1) {
+        paint.color = bufferColor;
+        canvas.drawLine(Offset(inactiveStart, cy), Offset(bx, cy), paint);
+      }
+      canvas.drawCircle(Offset(x1, cy), 2, Paint()..color = active);
+    }
+
+    if (activeEnd > a0 + 0.5) {
+      paint.color = active;
+      if (amplitude < 0.1) {
+        canvas.drawLine(Offset(a0, cy), Offset(activeEnd, cy), paint);
+      } else {
+        double yAt(double x) =>
+            cy + amplitude * math.sin(x / wavelength * 2 * math.pi - phase);
+        final path = Path()..moveTo(a0, yAt(a0));
+        for (double x = a0 + 2; x < activeEnd; x += 2) {
+          path.lineTo(x, yAt(x));
+        }
+        path.lineTo(activeEnd, yAt(activeEnd));
+        canvas.drawPath(path, paint);
+      }
+    }
+
+    if (showHandle) {
+      final rect = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+            center: Offset(hx, cy), width: handleWidth, height: handleHeight),
+        Radius.circular(handleWidth / 2),
+      );
+      canvas.drawRRect(rect, Paint()..color = active);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TrackPainter old) => true;
+}
+
+// ───────────────────────── Slider Material 3 (recto u ondulado) ─────────────────────────
+
+class M3Slider extends StatefulWidget {
+  const M3Slider({
+    super.key,
+    required this.value,
+    required this.max,
+    this.onChanged,
+    this.onChangeStart,
+    this.onChangeEnd,
+    this.buffered = 0,
+    this.wavy = false,
+    this.active = true,
+    this.height = 40,
+    this.thickness = 4,
+    this.labelBuilder,
+  });
+
+  final double value, max, buffered;
+  final ValueChanged<double>? onChanged, onChangeStart, onChangeEnd;
+  final bool wavy;
+
+  /// Si es `true` la onda se anima; al pausar se aplana suavemente.
+  final bool active;
+  final double height, thickness;
+  final String Function(double value)? labelBuilder;
+
+  @override
+  State<M3Slider> createState() => _M3SliderState();
+}
+
+class _M3SliderState extends State<M3Slider> with TickerProviderStateMixin {
+  late final AnimationController _wave = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1600));
+  late final AnimationController _amp = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 400));
+
+  bool _dragging = false;
+  bool _hover = false;
+  double _frac = 0;
+  double _hoverFrac = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.wavy && widget.active) {
+      _amp.value = 1;
+      _wave.repeat();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant M3Slider old) {
+    super.didUpdateWidget(old);
+    if (widget.wavy && widget.active != old.active) {
+      if (widget.active) {
+        _wave.repeat();
+        _amp.animateTo(1, curve: Curves.easeOutCubic);
+      } else {
+        _amp.animateTo(0, curve: Curves.easeInCubic).whenComplete(() {
+          if (mounted && !widget.active) _wave.stop();
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _wave.dispose();
+    _amp.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return LayoutBuilder(builder: (context, c) {
+      final w = c.maxWidth;
+      final pad = widget.thickness / 2 + 2;
+      final inner = math.max(1.0, w - 2 * pad);
+      double fracAt(double dx) =>
+          ((dx - pad) / inner).clamp(0.0, 1.0).toDouble();
+      final maxV = widget.max <= 0 ? 1.0 : widget.max;
+      final targetFrac = _dragging
+          ? _frac
+          : (widget.value / maxV).clamp(0.0, 1.0).toDouble();
+      final bufFrac = (widget.buffered / maxV).clamp(0.0, 1.0).toDouble();
+
+      void begin(double dx) {
+        _frac = fracAt(dx);
+        setState(() => _dragging = true);
+        widget.onChangeStart?.call(_frac * maxV);
+        widget.onChanged?.call(_frac * maxV);
+      }
+
+      void update(double dx) {
+        _frac = fracAt(dx);
+        setState(() {});
+        widget.onChanged?.call(_frac * maxV);
+      }
+
+      void end() {
+        if (!_dragging) return;
+        setState(() => _dragging = false);
+        widget.onChangeEnd?.call(_frac * maxV);
+      }
+
+      final bubbleFrac = _dragging ? _frac : _hoverFrac;
+      final showBubble = widget.labelBuilder != null && (_dragging || _hover);
+      final bx = pad + inner * bubbleFrac;
+
+      return MouseRegion(
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        onHover: (e) => setState(() => _hoverFrac = fracAt(e.localPosition.dx)),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onPanDown: (d) => begin(d.localPosition.dx),
+          onPanUpdate: (d) => update(d.localPosition.dx),
+          onPanEnd: (_) => end(),
+          onPanCancel: end,
+          child: SizedBox(
+            height: widget.height,
+            width: w,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(end: targetFrac),
+                    duration: _dragging
+                        ? Duration.zero
+                        : const Duration(milliseconds: 240),
+                    curve: Curves.linear,
+                    builder: (context, f, _) => TweenAnimationBuilder<double>(
+                      tween: Tween<double>(
+                          end: _dragging ? 2.5 : (_hover ? 5.0 : 4.0)),
+                      duration: const Duration(milliseconds: 160),
+                      curve: Curves.easeOut,
+                      builder: (context, hw, _) => AnimatedBuilder(
+                        animation: Listenable.merge([_wave, _amp]),
+                        builder: (context, _) => CustomPaint(
+                          painter: _TrackPainter(
+                            start: 0,
+                            end: f,
+                            buffer: bufFrac,
+                            showHandle: true,
+                            handleWidth: hw,
+                            handleHeight: math.max(20.0, widget.height - 10),
+                            amplitude: widget.wavy ? 3.0 * _amp.value : 0,
+                            phase: _wave.value * 2 * math.pi,
+                            active: cs.primary,
+                            inactive: cs.secondaryContainer,
+                            bufferColor: cs.primary.withValues(alpha: 0.35),
+                            thickness: widget.thickness,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (widget.labelBuilder != null)
+                  Positioned(
+                    left: bx - 34,
+                    top: -38,
+                    child: IgnorePointer(
+                      child: AnimatedOpacity(
+                        opacity: showBubble ? 1 : 0,
+                        duration: const Duration(milliseconds: 150),
+                        child: AnimatedScale(
+                          scale: showBubble ? 1 : 0.8,
+                          alignment: Alignment.bottomCenter,
+                          duration: const Duration(milliseconds: 150),
+                          curve: Curves.easeOutBack,
+                          child: Container(
+                            width: 68,
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            decoration: BoxDecoration(
+                              color: cs.inverseSurface,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              widget.labelBuilder!(bubbleFrac * maxV),
+                              textAlign: TextAlign.center,
+                              style: tt.labelMedium
+                                  ?.copyWith(color: cs.onInverseSurface),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    });
+  }
+}
+
+// ───────────────────────── Barra de progreso Material 3 ─────────────────────────
+
+class M3LinearProgress extends StatefulWidget {
+  const M3LinearProgress({
+    super.key,
+    this.value,
+    this.wavy = true,
+    this.height = 10,
+    this.thickness = 4,
+  });
+
+  /// `null` = indeterminada.
+  final double? value;
+  final bool wavy;
+  final double height, thickness;
+
+  @override
+  State<M3LinearProgress> createState() => _M3LinearProgressState();
+}
+
+class _M3LinearProgressState extends State<M3LinearProgress>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1500))
+    ..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final indeterminate = widget.value == null;
+    return SizedBox(
+      height: widget.height,
+      width: double.infinity,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(end: widget.value ?? 0),
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+        builder: (context, v, _) => AnimatedBuilder(
+          animation: _c,
+          builder: (context, _) {
+            final t = Curves.easeInOut.transform(_c.value);
+            final s = indeterminate ? math.max(0.0, t * 1.5 - 0.5) : 0.0;
+            final e = indeterminate
+                ? math.min(1.0, t * 1.5)
+                : v.clamp(0.0, 1.0).toDouble();
+            return CustomPaint(
+              painter: _TrackPainter(
+                start: s,
+                end: e,
+                buffer: 0,
+                showHandle: false,
+                handleWidth: 0,
+                handleHeight: 0,
+                amplitude: widget.wavy ? 2.5 : 0,
+                phase: _c.value * 2 * math.pi,
+                active: cs.primary,
+                inactive: cs.secondaryContainer,
+                bufferColor: Colors.transparent,
+                thickness: widget.thickness,
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+// ───────────────────────── Botón play/pausa con morfismo ─────────────────────────
+
+class MorphPlayButton extends StatefulWidget {
+  const MorphPlayButton({
+    super.key,
+    required this.playing,
+    required this.onPressed,
+    this.size = 56,
+    this.tooltip,
+  });
+
+  final bool playing;
+  final VoidCallback onPressed;
+  final double size;
+  final String? tooltip;
+
+  @override
+  State<MorphPlayButton> createState() => _MorphPlayButtonState();
+}
+
+class _MorphPlayButtonState extends State<MorphPlayButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _icon = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+      value: widget.playing ? 1 : 0);
+  bool _down = false;
+
+  @override
+  void didUpdateWidget(covariant MorphPlayButton old) {
+    super.didUpdateWidget(old);
+    if (widget.playing != old.playing) {
+      widget.playing ? _icon.forward() : _icon.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _icon.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: widget.tooltip ?? '',
+      child: AnimatedScale(
+        scale: _down ? 0.88 : 1,
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOut,
+        child: Material(
+          color: cs.primary,
+          animationDuration: const Duration(milliseconds: 380),
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius:
+                BorderRadius.circular(widget.playing ? 18 : widget.size / 2),
+          ),
+          child: InkWell(
+            onTap: widget.onPressed,
+            onHighlightChanged: (v) => setState(() => _down = v),
+            child: SizedBox(
+              width: widget.size,
+              height: widget.size,
+              child: Center(
+                child: AnimatedIcon(
+                  icon: AnimatedIcons.play_pause,
+                  progress: _icon,
+                  color: cs.onPrimary,
+                  size: 30,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ───────────────────────── Ecualizador animado ─────────────────────────
+
+class EqualizerBars extends StatefulWidget {
+  const EqualizerBars(
+      {super.key, required this.animating, required this.color, this.size = 20});
+  final bool animating;
+  final Color color;
+  final double size;
+
+  @override
+  State<EqualizerBars> createState() => _EqualizerBarsState();
+}
+
+class _EqualizerBarsState extends State<EqualizerBars>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 900));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.animating) _c.repeat();
+  }
+
+  @override
+  void didUpdateWidget(covariant EqualizerBars old) {
+    super.didUpdateWidget(old);
+    if (widget.animating && !_c.isAnimating) _c.repeat();
+    if (!widget.animating && _c.isAnimating) _c.stop();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: widget.size,
+      height: widget.size,
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, _) => Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (var i = 0; i < 3; i++)
+              Container(
+                width: widget.size / 5,
+                height: widget.animating
+                    ? widget.size *
+                        (0.25 +
+                            0.75 *
+                                (0.5 +
+                                    0.5 *
+                                        math.sin(2 *
+                                            math.pi *
+                                            (_c.value + i * 0.33))))
+                    : widget.size * 0.35,
+                decoration: BoxDecoration(
+                  color: widget.color,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ───────────────────────── Insignia que pulsa ─────────────────────────
+
+class PulsingBadge extends StatefulWidget {
+  const PulsingBadge({super.key, required this.icon, this.size = 112});
+  final IconData icon;
+  final double size;
+
+  @override
+  State<PulsingBadge> createState() => _PulsingBadgeState();
+}
+
+class _PulsingBadgeState extends State<PulsingBadge>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 2800))
+    ..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final s = widget.size;
+    return SizedBox(
+      width: s * 1.7,
+      height: s * 1.7,
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, _) {
+          Widget ring(double t) => Container(
+                width: s,
+                height: s,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(s * 0.32),
+                  border: Border.all(
+                    color: cs.primary.withValues(alpha: 0.28 * (1 - t)),
+                    width: 2,
+                  ),
+                ),
+              );
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              Transform.scale(scale: 1 + 0.5 * _c.value, child: ring(_c.value)),
+              Transform.scale(
+                  scale: 1 + 0.5 * ((_c.value + 0.5) % 1),
+                  child: ring((_c.value + 0.5) % 1)),
+              Transform.translate(
+                offset: Offset(0, -4 * math.sin(2 * math.pi * _c.value)),
+                child: Container(
+                  width: s,
+                  height: s,
+                  decoration: BoxDecoration(
+                    color: cs.primaryContainer,
+                    borderRadius: BorderRadius.circular(s * 0.32),
+                  ),
+                  child: Icon(widget.icon,
+                      size: s * 0.47, color: cs.onPrimaryContainer),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ───────────────────────── Entrada con fundido + deslizamiento ─────────────────────────
+
+class FadeSlideIn extends StatelessWidget {
+  const FadeSlideIn({
+    super.key,
+    required this.child,
+    this.index = 0,
+    this.from = const Offset(24, 0),
+  });
+  final Widget child;
+  final int index;
+  final Offset from;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: Duration(milliseconds: 350 + math.min(index, 10) * 45),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) => Opacity(
+        opacity: t.clamp(0.0, 1.0).toDouble(),
+        child: Transform.translate(
+          offset: Offset(from.dx * (1 - t), from.dy * (1 - t)),
+          child: child,
+        ),
+      ),
+      child: child,
+    );
+  }
+}

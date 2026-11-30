@@ -1,0 +1,366 @@
+import 'package:flutter/material.dart';
+import 'package:window_manager/window_manager.dart';
+
+import '../app_state.dart';
+import '../pages/settings_page.dart';
+
+/// Barra de menús al estilo VLC, con componentes Material 3.
+class AuroraMenuBar extends StatelessWidget {
+  const AuroraMenuBar({super.key, required this.app});
+  final AppState app;
+
+  Widget _item(
+    BuildContext context, {
+    required String label,
+    IconData? icon,
+    String? shortcut,
+    VoidCallback? onPressed,
+    bool checked = false,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    return MenuItemButton(
+      onPressed: onPressed,
+      leadingIcon: checked
+          ? Icon(Icons.check_rounded, size: 20, color: cs.primary)
+          : (icon != null ? Icon(icon, size: 20) : const SizedBox(width: 20)),
+      trailingIcon: shortcut == null
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(left: 24),
+              child: Text(shortcut,
+                  style: Theme.of(context)
+                      .textTheme
+                      .labelMedium
+                      ?.copyWith(color: cs.onSurfaceVariant)),
+            ),
+      child: Text(label),
+    );
+  }
+
+  Widget _sub(BuildContext context, String label, List<Widget> children,
+      {IconData? icon}) {
+    return SubmenuButton(
+      leadingIcon: icon != null
+          ? Icon(icon, size: 20)
+          : const SizedBox(width: 20),
+      menuChildren: children,
+      child: Text(label),
+    );
+  }
+
+  static const _div = Divider(height: 8, indent: 12, endIndent: 12);
+
+  List<Widget> _trackItems(BuildContext context, List<TrackEntry> entries) {
+    if (entries.isEmpty) {
+      return [_item(context, label: 'Sin pistas disponibles')];
+    }
+    return [
+      for (final e in entries)
+        _item(context, label: e.label, checked: e.selected, onPressed: e.onTap),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final p = app.player;
+
+    return Material(
+      color: cs.surfaceContainer,
+      child: Row(
+        children: [
+          MenuBar(
+            children: [
+              // ───────── Medio ─────────
+              SubmenuButton(
+                menuChildren: [
+                  _item(context,
+                      label: 'Abrir archivo(s)…',
+                      icon: Icons.video_file_rounded,
+                      shortcut: 'Ctrl+O',
+                      onPressed: app.pickAndOpen),
+                  _item(context,
+                      label: 'Abrir carpeta…',
+                      icon: Icons.folder_open_rounded,
+                      shortcut: 'Ctrl+F',
+                      onPressed: app.pickFolderAndOpen),
+                  _div,
+                  _item(context,
+                      label: 'Agregar archivo(s) a la lista…',
+                      icon: Icons.playlist_add_rounded,
+                      shortcut: 'Ctrl+Mayús+O',
+                      onPressed: app.pickAndAdd),
+                  _item(context,
+                      label: 'Agregar carpeta a la lista…',
+                      icon: Icons.create_new_folder_rounded,
+                      onPressed: app.pickFolderAndAdd),
+                  _div,
+                  _sub(
+                    context,
+                    'Abrir reciente',
+                    [
+                      if (app.recents.isEmpty)
+                        _item(context, label: 'Sin elementos')
+                      else ...[
+                        for (final r in app.recents.take(10))
+                          _item(context,
+                              label: fileNameOf(r),
+                              onPressed: () => app.openFile(r)),
+                        _div,
+                        _item(context,
+                            label: 'Borrar historial',
+                            icon: Icons.delete_sweep_rounded,
+                            onPressed: () {
+                              app.clearRecents();
+                              app.toast('Historial borrado');
+                            }),
+                      ],
+                    ],
+                    icon: Icons.history_rounded,
+                  ),
+                  _div,
+                  _item(context,
+                      label: 'Salir',
+                      icon: Icons.logout_rounded,
+                      shortcut: 'Ctrl+Q',
+                      onPressed: () => windowManager.close()),
+                ],
+                child: const Text('Medio'),
+              ),
+
+              // ───────── Reproducción ─────────
+              SubmenuButton(
+                menuChildren: [
+                  _item(context,
+                      label: app.playing ? 'Pausa' : 'Reproducir',
+                      icon: app.playing
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      shortcut: 'Espacio',
+                      onPressed: app.togglePlay),
+                  _item(context,
+                      label: 'Detener',
+                      icon: Icons.stop_rounded,
+                      shortcut: 'S',
+                      onPressed: app.stop),
+                  _item(context,
+                      label: 'Anterior',
+                      icon: Icons.skip_previous_rounded,
+                      shortcut: 'P',
+                      onPressed: app.previous),
+                  _item(context,
+                      label: 'Siguiente',
+                      icon: Icons.skip_next_rounded,
+                      shortcut: 'N',
+                      onPressed: app.next),
+                  _div,
+                  _sub(
+                    context,
+                    'Velocidad',
+                    [
+                      for (final r in kSpeeds)
+                        _item(context,
+                            label: r == 1.0 ? 'Normal (1x)' : speedLabel(r),
+                            checked: (p.state.rate - r).abs() < 0.001,
+                            onPressed: () => app.setRate(r)),
+                      _div,
+                      _item(context,
+                          label: 'Más lenta',
+                          shortcut: '[',
+                          onPressed: () => app.rateStep(-1)),
+                      _item(context,
+                          label: 'Más rápida',
+                          shortcut: ']',
+                          onPressed: () => app.rateStep(1)),
+                    ],
+                    icon: Icons.speed_rounded,
+                  ),
+                  _sub(
+                    context,
+                    'Saltar',
+                    [
+                      _item(context,
+                          label: 'Atrás 10 segundos',
+                          icon: Icons.replay_10_rounded,
+                          onPressed: () => app.seekBy(-10)),
+                      _item(context,
+                          label: 'Adelante 10 segundos',
+                          icon: Icons.forward_10_rounded,
+                          onPressed: () => app.seekBy(10)),
+                      _item(context,
+                          label: 'Atrás 1 minuto',
+                          shortcut: 'Ctrl+←',
+                          onPressed: () => app.seekBy(-60)),
+                      _item(context,
+                          label: 'Adelante 1 minuto',
+                          shortcut: 'Ctrl+→',
+                          onPressed: () => app.seekBy(60)),
+                      _item(context,
+                          label: 'Atrás 5 minutos',
+                          onPressed: () => app.seekBy(-300)),
+                      _item(context,
+                          label: 'Adelante 5 minutos',
+                          onPressed: () => app.seekBy(300)),
+                    ],
+                    icon: Icons.fast_forward_rounded,
+                  ),
+                  _div,
+                  _item(context,
+                      label: switch (app.repeat) {
+                        RepeatMode.none => 'Repetir: desactivado',
+                        RepeatMode.all => 'Repetir: toda la lista',
+                        RepeatMode.one => 'Repetir: este elemento',
+                      },
+                      icon: app.repeat == RepeatMode.one
+                          ? Icons.repeat_one_rounded
+                          : Icons.repeat_rounded,
+                      shortcut: 'L',
+                      onPressed: app.cycleRepeat),
+                  _item(context,
+                      label: 'Aleatorio',
+                      icon: Icons.shuffle_rounded,
+                      checked: app.shuffle,
+                      shortcut: 'R',
+                      onPressed: app.toggleShuffle),
+                ],
+                child: const Text('Reproducción'),
+              ),
+
+              // ───────── Audio ─────────
+              SubmenuButton(
+                menuChildren: [
+                  _sub(context, 'Pista de audio',
+                      _trackItems(context, app.audioEntries()),
+                      icon: Icons.audiotrack_rounded),
+                  _div,
+                  _item(context,
+                      label: 'Subir volumen',
+                      icon: Icons.volume_up_rounded,
+                      shortcut: '↑',
+                      onPressed: () => app.volumeBy(5)),
+                  _item(context,
+                      label: 'Bajar volumen',
+                      icon: Icons.volume_down_rounded,
+                      shortcut: '↓',
+                      onPressed: () => app.volumeBy(-5)),
+                  _item(context,
+                      label: 'Silenciar',
+                      icon: Icons.volume_off_rounded,
+                      shortcut: 'M',
+                      onPressed: app.toggleMute),
+                ],
+                child: const Text('Audio'),
+              ),
+
+              // ───────── Video ─────────
+              SubmenuButton(
+                menuChildren: [
+                  _item(context,
+                      label: app.fullscreen
+                          ? 'Salir de pantalla completa'
+                          : 'Pantalla completa',
+                      icon: app.fullscreen
+                          ? Icons.fullscreen_exit_rounded
+                          : Icons.fullscreen_rounded,
+                      shortcut: 'F',
+                      onPressed: app.toggleFullscreen),
+                  _sub(
+                    context,
+                    'Ajuste del video',
+                    [
+                      _item(context,
+                          label: 'Ajustar a la ventana',
+                          checked: app.fit == BoxFit.contain,
+                          onPressed: () => app.setFit(BoxFit.contain)),
+                      _item(context,
+                          label: 'Rellenar (recortar)',
+                          checked: app.fit == BoxFit.cover,
+                          onPressed: () => app.setFit(BoxFit.cover)),
+                      _item(context,
+                          label: 'Estirar',
+                          checked: app.fit == BoxFit.fill,
+                          onPressed: () => app.setFit(BoxFit.fill)),
+                    ],
+                    icon: Icons.aspect_ratio_rounded,
+                  ),
+                  _item(context,
+                      label: 'Siempre visible',
+                      icon: Icons.push_pin_rounded,
+                      checked: app.alwaysOnTop,
+                      onPressed: app.toggleAlwaysOnTop),
+                ],
+                child: const Text('Video'),
+              ),
+
+              // ───────── Subtítulos ─────────
+              SubmenuButton(
+                menuChildren: [
+                  _item(context,
+                      label: 'Agregar archivo de subtítulos…',
+                      icon: Icons.subtitles_rounded,
+                      onPressed: app.pickSubtitle),
+                  _sub(context, 'Pista de subtítulos',
+                      _trackItems(context, app.subtitleEntries()),
+                      icon: Icons.closed_caption_rounded),
+                ],
+                child: const Text('Subtítulos'),
+              ),
+
+              // ───────── Herramientas ─────────
+              SubmenuButton(
+                menuChildren: [
+                  _item(context,
+                      label: 'Preferencias',
+                      icon: Icons.tune_rounded,
+                      shortcut: 'Ctrl+P',
+                      onPressed: () => showSettingsDialog(context, app)),
+                ],
+                child: const Text('Herramientas'),
+              ),
+
+              // ───────── Vista ─────────
+              SubmenuButton(
+                menuChildren: [
+                  _item(context,
+                      label: 'Lista de reproducción',
+                      icon: Icons.queue_music_rounded,
+                      checked: app.showPlaylist,
+                      shortcut: 'Ctrl+L',
+                      onPressed: () => app.setShowPlaylist(!app.showPlaylist)),
+                  _item(context,
+                      label: 'Interfaz mínima',
+                      icon: Icons.view_compact_rounded,
+                      checked: app.minimal,
+                      shortcut: 'Ctrl+H',
+                      onPressed: app.toggleMinimal),
+                ],
+                child: const Text('Vista'),
+              ),
+
+              // ───────── Ayuda ─────────
+              SubmenuButton(
+                menuChildren: [
+                  _item(context,
+                      label: 'Atajos de teclado',
+                      icon: Icons.keyboard_rounded,
+                      onPressed: () => showShortcutsDialog(context)),
+                  _item(context,
+                      label: 'Acerca de Aurora Player',
+                      icon: Icons.info_outline_rounded,
+                      onPressed: () => showAboutDialog(
+                            context: context,
+                            applicationName: 'Aurora Player',
+                            applicationVersion: '1.1.0',
+                            applicationIcon:
+                                const Icon(Icons.movie_creation_rounded),
+                          )),
+                ],
+                child: const Text('Ayuda'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
