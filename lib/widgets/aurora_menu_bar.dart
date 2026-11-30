@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../app_state.dart';
@@ -207,11 +207,11 @@ class AuroraMenuBar extends StatelessWidget {
                   _div,
                   _item(context,
                       label: switch (app.repeat) {
-                        RepeatMode.none => 'Repetir: desactivado',
-                        RepeatMode.all => 'Repetir: toda la lista',
-                        RepeatMode.one => 'Repetir: este elemento',
+                        AuroraRepeat.none => 'Repetir: desactivado',
+                        AuroraRepeat.all => 'Repetir: toda la lista',
+                        AuroraRepeat.one => 'Repetir: este elemento',
                       },
-                      icon: app.repeat == RepeatMode.one
+                      icon: app.repeat == AuroraRepeat.one
                           ? Icons.repeat_one_rounded
                           : Icons.repeat_rounded,
                       shortcut: 'L',

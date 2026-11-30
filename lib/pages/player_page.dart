@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:ui' show FontFeature;
 
 import 'package:desktop_drop/desktop_drop.dart';
@@ -612,15 +612,15 @@ class _PlayerPageState extends State<PlayerPage> {
         if (tier <= 1) ...[
           IconButton.outlined(
             tooltip: switch (app.repeat) {
-              RepeatMode.none => 'Repetir: desactivado (L)',
-              RepeatMode.all => 'Repetir: toda la lista (L)',
-              RepeatMode.one => 'Repetir: este elemento (L)',
+              AuroraRepeat.none => 'Repetir: desactivado (L)',
+              AuroraRepeat.all => 'Repetir: toda la lista (L)',
+              AuroraRepeat.one => 'Repetir: este elemento (L)',
             },
-            isSelected: app.repeat != RepeatMode.none,
-            icon: swapIcon(app.repeat == RepeatMode.one
+            isSelected: app.repeat != AuroraRepeat.none,
+            icon: swapIcon(app.repeat == AuroraRepeat.one
                 ? Icons.repeat_one_rounded
                 : Icons.repeat_rounded),
-            selectedIcon: swapIcon(app.repeat == RepeatMode.one
+            selectedIcon: swapIcon(app.repeat == AuroraRepeat.one
                 ? Icons.repeat_one_rounded
                 : Icons.repeat_rounded),
             onPressed: app.cycleRepeat,

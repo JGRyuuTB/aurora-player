@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -37,7 +37,7 @@ IconData volumeIcon(double v) => v <= 0
         ? Icons.volume_down_rounded
         : Icons.volume_up_rounded;
 
-enum RepeatMode { none, all, one }
+enum AuroraRepeat { none, all, one }
 
 /// Mensaje en pantalla (OSD) estilo VLC.
 class Osd {
@@ -112,7 +112,7 @@ class AppState extends ChangeNotifier {
   bool fullscreen = false;
   bool alwaysOnTop = false;
   BoxFit fit = BoxFit.contain;
-  RepeatMode repeat = RepeatMode.none;
+  AuroraRepeat repeat = AuroraRepeat.none;
   bool shuffle = false;
   double _lastVolume = 100;
 
@@ -391,18 +391,18 @@ class AppState extends ChangeNotifier {
   // ───────────────────────── Modos ─────────────────────────
 
   Future<void> cycleRepeat() async {
-    repeat = RepeatMode.values[(repeat.index + 1) % RepeatMode.values.length];
+    repeat = AuroraRepeat.values[(repeat.index + 1) % AuroraRepeat.values.length];
     await player.setPlaylistMode(switch (repeat) {
-      RepeatMode.none => PlaylistMode.none,
-      RepeatMode.all => PlaylistMode.loop,
-      RepeatMode.one => PlaylistMode.single,
+      AuroraRepeat.none => PlaylistMode.none,
+      AuroraRepeat.all => PlaylistMode.loop,
+      AuroraRepeat.one => PlaylistMode.single,
     });
     showOsd(
-      repeat == RepeatMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
+      repeat == AuroraRepeat.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
       switch (repeat) {
-        RepeatMode.none => 'Repetir: desactivado',
-        RepeatMode.all => 'Repetir: toda la lista',
-        RepeatMode.one => 'Repetir: este elemento',
+        AuroraRepeat.none => 'Repetir: desactivado',
+        AuroraRepeat.all => 'Repetir: toda la lista',
+        AuroraRepeat.one => 'Repetir: este elemento',
       },
     );
     notifyListeners();
