@@ -285,6 +285,14 @@ class SettingsPage extends StatelessWidget {
                     const SizedBox(height: 4),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
+                      title: const Text('Barra de progreso separada'),
+                      subtitle: const Text(
+                          'Muestra la barra de búsqueda en su propia tarjeta, aparte de los botones.'),
+                      value: app.separateSeek,
+                      onChanged: app.setSeparateSeek,
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
                       title: const Text('Mostrar la lista de reproducción'),
                       subtitle: const Text('Panel lateral con lista y recientes.'),
                       value: app.showPlaylist,

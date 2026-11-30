@@ -28,3 +28,6 @@ flutter create --platforms=windows .   # solo la primera vez
 flutter pub get
 flutter run -d windows
 ```
+
+## Instalador
+El workflow genera además `AuroraPlayer-Setup.exe` (Inno Setup): instala en Archivos de programa, crea accesos directos, desinstalador y la opción "Abrir con". Descárgalo desde **Artifacts → AuroraPlayer-Setup** o desde el Release.

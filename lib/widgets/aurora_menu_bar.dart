@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../app_state.dart';
@@ -327,6 +327,11 @@ class AuroraMenuBar extends StatelessWidget {
                       checked: app.showPlaylist,
                       shortcut: 'Ctrl+L',
                       onPressed: () => app.setShowPlaylist(!app.showPlaylist)),
+                  _item(context,
+                      label: 'Barra de progreso separada',
+                      icon: Icons.splitscreen_rounded,
+                      checked: app.separateSeek,
+                      onPressed: () => app.setSeparateSeek(!app.separateSeek)),
                   _item(context,
                       label: 'Interfaz mínima',
                       icon: Icons.view_compact_rounded,

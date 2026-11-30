@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -71,6 +71,7 @@ class AppState extends ChangeNotifier {
         (_prefs.getInt('palette') ?? 0).clamp(0, kPalette.length - 1).toInt();
     useSystemAccent = _prefs.getBool('systemAccent') ?? true;
     showPlaylist = _prefs.getBool('showPlaylist') ?? false;
+    separateSeek = _prefs.getBool('separateSeek') ?? true;
     recents = List.of(_prefs.getStringList('recents') ?? const []);
     player = Player();
     controller = VideoController(player);
@@ -108,6 +109,7 @@ class AppState extends ChangeNotifier {
 
   // Interfaz
   bool showPlaylist = false;
+  late bool separateSeek;
   bool minimal = false;
   bool fullscreen = false;
   bool alwaysOnTop = false;
@@ -426,6 +428,12 @@ class AppState extends ChangeNotifier {
   void setShowPlaylist(bool v) {
     showPlaylist = v;
     _prefs.setBool('showPlaylist', v);
+    notifyListeners();
+  }
+
+  void setSeparateSeek(bool v) {
+    separateSeek = v;
+    _prefs.setBool('separateSeek', v);
     notifyListeners();
   }
 

@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:ui' show FontFeature;
 
 import 'package:desktop_drop/desktop_drop.dart';
@@ -462,6 +462,47 @@ class _PlayerPageState extends State<PlayerPage> {
   // ───────────────────────── Controles ─────────────────────────
 
   Widget _controls(BuildContext context, {required bool floating}) {
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.bottomCenter,
+      child: app.separateSeek
+          ? _controlsSeparated(context, floating: floating)
+          : _controlsJoined(context, floating: floating),
+    );
+  }
+
+  Widget _controlsSeparated(BuildContext context, {required bool floating}) {
+    final cs = Theme.of(context).colorScheme;
+    Widget card(Widget child, double radius) => Material(
+          color: floating
+              ? cs.surfaceContainer.withValues(alpha: 0.95)
+              : cs.surfaceContainer,
+          elevation: floating ? 3 : 0,
+          borderRadius: BorderRadius.circular(radius),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: child,
+          ),
+        );
+    return Padding(
+      padding: floating ? EdgeInsets.zero : const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          card(_seekRow(context), 24),
+          const SizedBox(height: 8),
+          card(
+            LayoutBuilder(
+                builder: (context, c) => _buttons(context, c.maxWidth)),
+            28,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _controlsJoined(BuildContext context, {required bool floating}) {
     final cs = Theme.of(context).colorScheme;
     return Material(
       color: floating
