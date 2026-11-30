@@ -119,6 +119,212 @@ class _TrackPainter extends CustomPainter {
   bool shouldRepaint(covariant _TrackPainter old) => true;
 }
 
+// ───────────────────────── Estilos de la barra de progreso ─────────────────────────
+
+enum ProgressStyle { classic, wave, thread, pill, dots, equalizer, neon }
+
+extension ProgressStyleLabel on ProgressStyle {
+  String get label => switch (this) {
+        ProgressStyle.classic => 'Clásica',
+        ProgressStyle.wave => 'Ola',
+        ProgressStyle.thread => 'Hilo',
+        ProgressStyle.pill => 'Píldora',
+        ProgressStyle.dots => 'Puntos',
+        ProgressStyle.equalizer => 'Ecualizador',
+        ProgressStyle.neon => 'Neón',
+      };
+}
+
+class _StyledPainter extends CustomPainter {
+  _StyledPainter({
+    required this.style,
+    required this.frac,
+    required this.active,
+    required this.track,
+    this.pad = 14,
+    this.amplitude = 0,
+    this.phase = 0,
+    this.dragging = false,
+  });
+
+  final ProgressStyle style;
+  final double frac, pad, amplitude, phase;
+  final Color active, track;
+  final bool dragging;
+
+  static const double wavelength = 30;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cy = size.height / 2;
+    final x0 = pad;
+    final x1 = math.max(x0 + 1, size.width - pad);
+    final span = x1 - x0;
+    final f = frac.clamp(0.0, 1.0).toDouble();
+    final hx = x0 + span * f;
+    final fill = Paint()..isAntiAlias = true;
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..isAntiAlias = true;
+    RRect rr(double l, double t, double r, double b, double rad) =>
+        RRect.fromLTRBR(l, t, r, b, Radius.circular(rad));
+
+    switch (style) {
+      case ProgressStyle.classic:
+        final t = math.min(14.0, size.height * 0.36);
+        const gap = 7.0;
+        if (hx - gap > x0) {
+          canvas.drawRRect(
+              rr(x0, cy - t / 2, hx - gap, cy + t / 2, t / 2), fill..color = active);
+        }
+        if (x1 > hx + gap) {
+          canvas.drawRRect(
+              rr(hx + gap, cy - t / 2, x1, cy + t / 2, t / 2),
+              fill..color = active.withValues(alpha: 0.18));
+          canvas.drawCircle(Offset(x1 - t / 2, cy), 2.5, fill..color = active);
+        }
+        final dh = math.min(size.height - 2, t + 16);
+        canvas.drawRRect(
+            rr(hx - (dragging ? 2 : 2), cy - dh / 2, hx + 2, cy + dh / 2, 2),
+            fill..color = active);
+      case ProgressStyle.wave:
+        const gap = 3.0;
+        line
+          ..strokeWidth = 2
+          ..color = track;
+        canvas.drawLine(Offset(hx, cy), Offset(x1, cy), line);
+        line
+          ..strokeWidth = 3.5
+          ..color = active;
+        final end = hx - gap;
+        if (end > x0) {
+          if (amplitude < 0.1) {
+            canvas.drawLine(Offset(x0, cy), Offset(end, cy), line);
+          } else {
+            double yAt(double x) =>
+                cy + amplitude * math.sin(x / wavelength * 2 * math.pi - phase);
+            final path = Path()..moveTo(x0, yAt(x0));
+            for (double x = x0 + 2; x < end; x += 2) {
+              path.lineTo(x, yAt(x));
+            }
+            path.lineTo(end, yAt(end));
+            canvas.drawPath(path, line);
+          }
+        }
+        final dh = math.min(size.height - 2, 26.0);
+        canvas.drawRRect(
+            rr(hx - 1.75, cy - dh / 2, hx + 1.75, cy + dh / 2, 2),
+            fill..color = active);
+      case ProgressStyle.thread:
+        line
+          ..strokeWidth = 2
+          ..color = track;
+        canvas.drawLine(Offset(x0, cy), Offset(x1, cy), line);
+        line.color = active;
+        canvas.drawLine(Offset(x0, cy), Offset(hx, cy), line);
+        canvas.drawCircle(Offset(hx, cy), dragging ? 7 : 5, fill..color = active);
+      case ProgressStyle.pill:
+        final t = math.min(24.0, size.height * 0.6);
+        final capsule = rr(x0, cy - t / 2, x1, cy + t / 2, t / 2);
+        canvas.drawRRect(capsule, fill..color = track);
+        canvas.save();
+        canvas.clipRRect(capsule);
+        canvas.drawRect(
+            Rect.fromLTRB(x0, cy - t / 2, hx, cy + t / 2), fill..color = active);
+        canvas.restore();
+      case ProgressStyle.dots:
+        final n = math.max(2, (span / 20).floor() + 1);
+        final cur = (f * (n - 1)).round();
+        for (var i = 0; i < n; i++) {
+          final x = x0 + span * i / (n - 1);
+          if (i == cur) {
+            canvas.drawCircle(Offset(x, cy), dragging ? 8 : 6.5, fill..color = active);
+          } else {
+            canvas.drawCircle(
+                Offset(x, cy), 3, fill..color = i < cur ? active : track);
+          }
+        }
+      case ProgressStyle.equalizer:
+        final n = math.max(2, (span / 7).floor() + 1);
+        final maxH = size.height - 4;
+        for (var i = 0; i < n; i++) {
+          final r = ((math.sin(i * 12.9898) * 43758.5453) % 1).abs();
+          final h = maxH * (0.28 + 0.72 * r);
+          final x = x0 + span * i / (n - 1);
+          fill.color = (i / (n - 1)) <= f ? active : track;
+          canvas.drawRRect(rr(x - 1.5, cy - h / 2, x + 1.5, cy + h / 2, 1.5), fill);
+        }
+      case ProgressStyle.neon:
+        line
+          ..strokeWidth = 8
+          ..color = track;
+        canvas.drawLine(Offset(x0, cy), Offset(x1, cy), line);
+        if (hx > x0) {
+          final light = Color.lerp(active, Colors.white, 0.7)!;
+          final glow = Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = 14
+            ..color = active.withValues(alpha: 0.5)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
+          canvas.drawLine(Offset(x0, cy), Offset(hx, cy), glow);
+          line
+            ..strokeWidth = 8
+            ..color = active
+            ..shader = LinearGradient(colors: [active, light]).createShader(
+                Rect.fromLTRB(x0, cy - 4, math.max(hx, x0 + 1), cy + 4));
+          canvas.drawLine(Offset(x0, cy), Offset(hx, cy), line);
+          line.shader = null;
+        }
+        canvas.drawCircle(Offset(hx, cy), dragging ? 18 : 15,
+            fill..color = active.withValues(alpha: 0.3));
+        canvas.drawCircle(
+            Offset(hx, cy),
+            8,
+            Paint()
+              ..color = Colors.white
+              ..maskFilter = const MaskFilter.blur(BlurStyle.solid, 2));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _StyledPainter old) => true;
+}
+
+/// Vista previa estática de un estilo (tarjetas de Ajustes).
+class ProgressStylePreview extends StatelessWidget {
+  const ProgressStylePreview({
+    super.key,
+    required this.style,
+    this.frac = 0.6,
+    this.height = 40,
+    this.color,
+  });
+  final ProgressStyle style;
+  final double frac, height;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final c = color ?? cs.primary;
+    return SizedBox(
+      height: height,
+      child: CustomPaint(
+        size: Size.infinite,
+        painter: _StyledPainter(
+          style: style,
+          frac: frac,
+          active: c,
+          track: cs.onSurfaceVariant.withValues(alpha: 0.3),
+          amplitude: style == ProgressStyle.wave ? 3.5 : 0,
+        ),
+      ),
+    );
+  }
+}
+
 // ───────────────────────── Slider Material 3 (recto u ondulado) ─────────────────────────
 
 class M3Slider extends StatefulWidget {
@@ -135,8 +341,11 @@ class M3Slider extends StatefulWidget {
     this.height = 40,
     this.thickness = 4,
     this.labelBuilder,
+    this.style,
   });
 
+  /// Si no es nulo, dibuja la barra con ese estilo (barra de reproducción).
+  final ProgressStyle? style;
   final double value, max, buffered;
   final ValueChanged<double>? onChanged, onChangeStart, onChangeEnd;
   final bool wavy;
@@ -198,7 +407,7 @@ class _M3SliderState extends State<M3Slider> with TickerProviderStateMixin {
     final tt = Theme.of(context).textTheme;
     return LayoutBuilder(builder: (context, c) {
       final w = c.maxWidth;
-      final pad = widget.thickness / 2 + 2;
+      final pad = widget.style != null ? 14.0 : widget.thickness / 2 + 2;
       final inner = math.max(1.0, w - 2 * pad);
       double fracAt(double dx) =>
           ((dx - pad) / inner).clamp(0.0, 1.0).toDouble();
@@ -262,7 +471,18 @@ class _M3SliderState extends State<M3Slider> with TickerProviderStateMixin {
                       builder: (context, hw, _) => AnimatedBuilder(
                         animation: Listenable.merge([_wave, _amp]),
                         builder: (context, _) => CustomPaint(
-                          painter: _TrackPainter(
+                          painter: widget.style != null
+                              ? _StyledPainter(
+                                  style: widget.style!,
+                                  frac: f,
+                                  active: cs.primary,
+                                  track: cs.onSurfaceVariant
+                                      .withValues(alpha: 0.3),
+                                  amplitude: widget.wavy ? 3.5 * _amp.value : 0,
+                                  phase: _wave.value * 2 * math.pi,
+                                  dragging: _dragging,
+                                )
+                              : _TrackPainter(
                             start: 0,
                             end: f,
                             buffer: bufFrac,
@@ -645,7 +865,7 @@ class FadeSlideIn extends StatelessWidget {
 
 // ───────────────────────── Logotipo "X" de XLC M3 Player ─────────────────────────
 
-/// Logo de XLC: una "X" grande en negro, verde y azul.
+/// Logo de XLC: una "X" grande en neón (verde, cian y azul) sobre fondo negro.
 class XlcMarkPainter extends CustomPainter {
   XlcMarkPainter({this.background = true});
   final bool background;
@@ -654,6 +874,7 @@ class XlcMarkPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final k = size.width / 1024;
     Offset o(double px, double py) => Offset(px * k, py * k);
+    final area = Rect.fromLTRB(190 * k, 190 * k, 834 * k, 834 * k);
 
     if (background) {
       final bg = RRect.fromRectAndRadius(
@@ -666,7 +887,7 @@ class XlcMarkPainter extends CustomPainter {
           ..shader = const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFFFFFFFF), Color(0xFFE8EEF5)],
+            colors: [Color(0xFF10141C), Color(0xFF000000)],
           ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
       );
       canvas.drawRRect(
@@ -674,7 +895,7 @@ class XlcMarkPainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 4 * k
-          ..color = const Color(0x28141E32),
+          ..color = const Color(0x22FFFFFF),
       );
     }
 
@@ -683,29 +904,33 @@ class XlcMarkPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeWidth = w * k;
 
-    // Diagonal "\" azul -> verde
-    canvas.drawLine(
-      o(250, 250),
-      o(774, 774),
-      bar(210)
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF1666FF), Color(0xFF00D66A)],
-        ).createShader(Rect.fromLTRB(190 * k, 190 * k, 834 * k, 834 * k)),
+    const g1 = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [Color(0xFF00FF88), Color(0xFF00E5FF)],
     );
-    // Diagonal "/" negra con halo claro (efecto entrelazado)
-    canvas.drawLine(o(774, 250), o(250, 774), bar(264)..color = Colors.white);
-    canvas.drawLine(
-      o(774, 250),
-      o(250, 774),
-      bar(210)
-        ..shader = const LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: [Color(0xFF262A34), Color(0xFF06080C)],
-        ).createShader(Rect.fromLTRB(190 * k, 190 * k, 834 * k, 834 * k)),
+    const g2 = LinearGradient(
+      begin: Alignment.topRight,
+      end: Alignment.bottomLeft,
+      colors: [Color(0xFF2E6CFF), Color(0xFF00E5FF)],
     );
+
+    // Resplandor neón
+    if (size.width >= 40) {
+      final glow = MaskFilter.blur(BlurStyle.normal, 26 * k);
+      canvas.drawLine(o(250, 250), o(774, 774),
+          bar(230)..shader = g1.createShader(area)..maskFilter = glow);
+      canvas.drawLine(o(774, 250), o(250, 774),
+          bar(230)..shader = g2.createShader(area)..maskFilter = glow);
+    }
+    // "\" verde -> cian
+    canvas.drawLine(
+        o(250, 250), o(774, 774), bar(210)..shader = g1.createShader(area));
+    // "/" azul -> cian con halo oscuro (efecto entrelazado)
+    canvas.drawLine(
+        o(774, 250), o(250, 774), bar(268)..color = const Color(0xFF04060A));
+    canvas.drawLine(
+        o(774, 250), o(250, 774), bar(210)..shader = g2.createShader(area));
   }
 
   @override

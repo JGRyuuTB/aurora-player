@@ -593,7 +593,9 @@ class _PlayerPageState extends State<PlayerPage> {
                     ),
                     Expanded(
                       child: M3Slider(
-                        wavy: true,
+                        key: ValueKey(app.progressStyle),
+                        style: app.progressStyle,
+                        wavy: app.progressStyle == ProgressStyle.wave,
                         active: app.playing,
                         value: value,
                         max: max,

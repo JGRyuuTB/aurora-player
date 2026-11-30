@@ -253,6 +253,18 @@ class SettingsPage extends StatelessWidget {
                 ),
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+              child: Text(
+                'BARRA DE PROGRESO',
+                style: tt.labelLarge?.copyWith(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.6,
+                ),
+              ),
+            ),
+            _ProgressStyleCard(app: app),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(20),
@@ -637,6 +649,92 @@ class UpdatePanel extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+
+/// Selector visual de estilos de la barra de progreso.
+class _ProgressStyleCard extends StatelessWidget {
+  const _ProgressStyleCard({required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Barra de progreso', style: tt.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              'Ichigo corta el tiempo con su Zangetsu: toca la barra en cualquier punto para saltar allí o arrástrala',
+              style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+            ),
+            const SizedBox(height: 14),
+            for (final st in ProgressStyle.values)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _StyleTile(
+                  style: st,
+                  selected: app.progressStyle == st,
+                  onTap: () => app.setProgressStyle(st),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StyleTile extends StatelessWidget {
+  const _StyleTile(
+      {required this.style, required this.selected, required this.onTap});
+  final ProgressStyle style;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: selected ? cs.primary : cs.outlineVariant,
+              width: selected ? 2 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 110,
+                child: Text(
+                  style.label,
+                  style: tt.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: selected ? cs.primary : cs.onSurface,
+                  ),
+                ),
+              ),
+              Expanded(child: ProgressStylePreview(style: style)),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -10,6 +10,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'pages/settings_page.dart' show showUpdateDialog;
 import 'updater.dart';
+import 'widgets/m3_widgets.dart' show ProgressStyle;
 
 /// Paleta semilla para generar el esquema de color Material 3.
 const kPalette = <(String, Color)>[
@@ -79,6 +80,10 @@ class AppState extends ChangeNotifier {
     showWelcome = !onboarded;
     separateSeek = _prefs.getBool('separateSeek') ?? true;
     floatingBar = _prefs.getBool('floatingBar') ?? true;
+    progressStyle = ProgressStyle.values[
+        (_prefs.getInt('progressStyle') ?? ProgressStyle.wave.index)
+            .clamp(0, ProgressStyle.values.length - 1)
+            .toInt()];
     fit = switch (_prefs.getString('fit')) {
       'contain' => BoxFit.contain,
       'fill' => BoxFit.fill,
@@ -135,6 +140,9 @@ class AppState extends ChangeNotifier {
 
   /// true: barra flotante sobre el video; false: barra fija bajo el video.
   late bool floatingBar;
+
+  /// Estilo visual de la barra de progreso (persistente).
+  late ProgressStyle progressStyle;
   bool minimal = false;
   bool fullscreen = false;
   bool alwaysOnTop = false;
@@ -462,6 +470,12 @@ class AppState extends ChangeNotifier {
   void setSeparateSeek(bool v) {
     separateSeek = v;
     _prefs.setBool('separateSeek', v);
+    notifyListeners();
+  }
+
+  void setProgressStyle(ProgressStyle v) {
+    progressStyle = v;
+    _prefs.setInt('progressStyle', v.index);
     notifyListeners();
   }
 
