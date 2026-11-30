@@ -645,51 +645,110 @@ class FadeSlideIn extends StatelessWidget {
 
 // ───────────────────────── Logotipo "X" de XLC M3 Player ─────────────────────────
 
-class _LogoPainter extends CustomPainter {
+/// Marca: hexágono con muesca (guiño al "O" de LOQ) + X.
+/// [ring], [x] y [glow] (0..1) permiten animarla (pantalla de inicio).
+class XlcMarkPainter extends CustomPainter {
+  XlcMarkPainter({
+    this.ring = 1,
+    this.x = 1,
+    this.glow = 1,
+    this.background = false,
+  });
+
+  final double ring, x, glow;
+  final bool background;
+
   @override
   void paint(Canvas canvas, Size size) {
     final k = size.width / 1024;
-    Offset o(double x, double y) => Offset(x * k, y * k);
+    Offset o(double px, double py) => Offset(px * k, py * k);
 
-    final bg = RRect.fromRectAndRadius(
-      Rect.fromLTRB(56 * k, 56 * k, 968 * k, 968 * k),
-      Radius.circular(236 * k),
-    );
-    final shader = const LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [Color(0xFFFFAB00), Color(0xFFFF5722)],
-    ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
-    canvas.drawRRect(bg, Paint()..shader = shader);
+    if (background) {
+      final bg = RRect.fromRectAndRadius(
+        Rect.fromLTRB(56 * k, 56 * k, 968 * k, 968 * k),
+        Radius.circular(236 * k),
+      );
+      canvas.drawRRect(
+        bg,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF424852), Color(0xFF14161B)],
+          ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
+      );
+      canvas.drawRRect(
+        bg,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3 * k
+          ..color = Colors.white.withValues(alpha: 0.16),
+      );
+    }
 
-    final stroke = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = 150 * k;
-    canvas.drawLine(o(322, 322), o(702, 702), stroke);
-    canvas.drawLine(o(702, 322), o(322, 702), stroke);
+    // Hexágono
+    const r = 330.0;
+    final hex = Path();
+    for (var i = 0; i < 6; i++) {
+      final ang = (-30 + 60 * i) * math.pi / 180;
+      final pt = o(512 + r * math.cos(ang), 512 + r * math.sin(ang));
+      i == 0 ? hex.moveTo(pt.dx, pt.dy) : hex.lineTo(pt.dx, pt.dy);
+    }
+    hex.close();
+    final metric = hex.computeMetrics().first;
+    final visible = metric.length * 0.93 * ring.clamp(0.0, 1.0).toDouble();
+    if (visible > 0.5) {
+      final ringPath = metric.extractPath(0, visible);
+      if (glow > 0) {
+        canvas.drawPath(
+          ringPath,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeJoin = StrokeJoin.round
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = 80 * k
+            ..color = const Color(0xFF3DA5FF)
+                .withValues(alpha: 0.42 * glow.clamp(0.0, 1.0).toDouble())
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, 26 * k),
+        );
+      }
+      canvas.drawPath(
+        ringPath,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeJoin = StrokeJoin.round
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 60 * k
+          ..shader = const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF5CC8FF), Color(0xFF2D6BFF)],
+          ).createShader(Rect.fromLTWH(152 * k, 152 * k, 720 * k, 720 * k)),
+      );
+    }
 
-    // Triángulo de reproducción recortado en el centro
-    final hole = const Color(0xFFFF8A0A);
-    final tri = Path()
-      ..moveTo(452 * k, 408 * k)
-      ..lineTo(452 * k, 616 * k)
-      ..lineTo(632 * k, 512 * k)
-      ..close();
-    canvas.drawPath(tri, Paint()..color = hole);
-    canvas.drawPath(
-      tri,
-      Paint()
-        ..color = hole
+    // X
+    final px = x.clamp(0.0, 1.0).toDouble();
+    if (px > 0) {
+      final stroke = Paint()
+        ..color = Colors.white
         ..style = PaintingStyle.stroke
-        ..strokeJoin = StrokeJoin.round
-        ..strokeWidth = 44 * k,
-    );
+        ..strokeCap = StrokeCap.square
+        ..strokeWidth = 72 * k;
+      Offset lerp(Offset a, Offset b) =>
+          Offset(a.dx + (b.dx - a.dx) * px, a.dy + (b.dy - a.dy) * px);
+      final c = o(512, 512);
+      canvas.drawLine(lerp(c, o(408, 408)), lerp(c, o(616, 616)), stroke);
+      canvas.drawLine(lerp(c, o(616, 408)), lerp(c, o(408, 616)), stroke);
+    }
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter old) => false;
+  bool shouldRepaint(covariant XlcMarkPainter old) =>
+      old.ring != ring ||
+      old.x != x ||
+      old.glow != glow ||
+      old.background != background;
 }
 
 class XlcLogo extends StatelessWidget {
@@ -697,6 +756,8 @@ class XlcLogo extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) =>
-      CustomPaint(size: Size.square(size), painter: _LogoPainter());
+  Widget build(BuildContext context) => CustomPaint(
+        size: Size.square(size),
+        painter: XlcMarkPainter(background: true),
+      );
 }

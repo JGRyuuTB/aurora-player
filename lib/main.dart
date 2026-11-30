@@ -9,6 +9,8 @@ import 'app_state.dart';
 import 'pages/player_page.dart';
 import 'pages/playlist_panel.dart';
 import 'pages/settings_page.dart';
+import 'pages/welcome_overlay.dart';
+import 'widgets/startup_splash.dart';
 import 'widgets/xlc_menu_bar.dart';
 
 /// Lee el acento de Windows ANTES del primer frame y lo guarda en caché,
@@ -204,8 +206,16 @@ class Shell extends StatelessWidget {
         final showPanel = app.showPlaylist && !fs && !app.minimal;
         return Scaffold(
           backgroundColor: fs ? Colors.black : cs.surface,
-          body: CallbackShortcuts(
-            bindings: _bindings(context),
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: CallbackShortcuts(
+            bindings: {
+              for (final e in _bindings(context).entries)
+                e.key: () {
+                  if (!app.showWelcome && !app.splashActive) e.value();
+                },
+            },
             child: Focus(
               autofocus: true,
               child: Column(
@@ -241,6 +251,19 @@ class Shell extends StatelessWidget {
                 ],
               ),
             ),
+          ),
+              ),
+              Positioned.fill(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 400),
+                  child: app.showWelcome
+                      ? WelcomeOverlay(key: const ValueKey('welcome'), app: app)
+                      : const SizedBox.shrink(key: ValueKey('no-welcome')),
+                ),
+              ),
+              if (app.splashActive)
+                Positioned.fill(child: StartupSplash(onDone: app.endSplash)),
+            ],
           ),
         );
       },

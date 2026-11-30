@@ -32,5 +32,7 @@ flutter run -d windows
 ## Actualizaciones
 La app busca versiones nuevas en los Releases de GitHub (al iniciar y desde *Ayuda → Buscar actualizaciones*), descarga el instalador y se actualiza sola. Para publicar una versión: sube `version:` en `pubspec.yaml` y crea un tag `vX.Y.Z`.
 
-## Instalador
-El workflow genera además `XLC-M3-Player-Setup.exe` (Inno Setup): instala en Archivos de programa, crea accesos directos, desinstalador y la opción "Abrir con". Descárgalo desde **Artifacts → XLC-M3-Player-Setup** o desde el Release.
+## Instalador (MSIX)
+El workflow genera `XLC-M3-Player.msix` firmado, el certificado `XLC-M3-Player.cer` y `Instalar_XLC_M3_Player.bat` (instala el certificado y el paquete; pide administrador). Se registra para abrir video y audio ("Abrir con" / aplicaciones predeterminadas).
+
+**Firma:** ejecuta una sola vez `tools/crear_certificado.ps1` (requiere GitHub CLI) para crear los secretos `MSIX_PFX_BASE64` y `MSIX_PFX_PASSWORD`; así todas las versiones se firman con el mismo certificado y la actualización automática funciona. Si algún día tienes un certificado de una autoridad reconocida, sustituye esos secretos.

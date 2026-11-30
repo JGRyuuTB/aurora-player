@@ -75,6 +75,10 @@ class AppState extends ChangeNotifier {
     useSystemAccent = _prefs.getBool('systemAccent') ?? true;
     showPlaylist = _prefs.getBool('showPlaylist') ?? false;
     autoUpdate = _prefs.getBool('autoUpdate') ?? true;
+    showSplashAnim = _prefs.getBool('splash') ?? true;
+    onboarded = _prefs.getBool('onboarded') ?? false;
+    splashActive = showSplashAnim;
+    showWelcome = !onboarded;
     separateSeek = _prefs.getBool('separateSeek') ?? true;
     recents = List.of(_prefs.getStringList('recents') ?? const []);
     player = Player();
@@ -104,6 +108,12 @@ class AppState extends ChangeNotifier {
   /// Color de acento de Windows (leído antes del primer frame).
   final Color? systemAccent;
   late bool autoUpdate;
+
+  // Animación de inicio y asistente de bienvenida
+  late bool showSplashAnim;
+  late bool onboarded;
+  late bool splashActive;
+  late bool showWelcome;
 
   late ThemeMode themeMode;
   late int paletteIndex;
@@ -518,6 +528,39 @@ class AppState extends ChangeNotifier {
     paletteIndex = i;
     _prefs.setInt('palette', i);
     notifyListeners();
+  }
+
+  void endSplash() {
+    splashActive = false;
+    notifyListeners();
+  }
+
+  void setSplashEnabled(bool v) {
+    showSplashAnim = v;
+    _prefs.setBool('splash', v);
+    notifyListeners();
+  }
+
+  void openWelcome() {
+    showWelcome = true;
+    notifyListeners();
+  }
+
+  void finishWelcome() {
+    onboarded = true;
+    showWelcome = false;
+    _prefs.setBool('onboarded', true);
+    notifyListeners();
+  }
+
+  /// Windows no permite fijarse como predeterminada a sí misma: se abre la
+  /// pantalla de "Aplicaciones predeterminadas" para que el usuario elija.
+  Future<void> openDefaultApps() async {
+    try {
+      await Process.run('explorer.exe', ['ms-settings:defaultapps']);
+    } catch (_) {
+      toast('No se pudo abrir la configuración de Windows');
+    }
   }
 
   void setAutoUpdate(bool v) {

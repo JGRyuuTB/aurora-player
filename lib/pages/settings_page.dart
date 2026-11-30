@@ -317,6 +317,43 @@ class SettingsPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text('General', style: tt.titleMedium),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Animación al abrir la aplicación'),
+                      value: app.showSplashAnim,
+                      onChanged: app.setSplashEnabled,
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        FilledButton.tonalIcon(
+                          onPressed: app.openDefaultApps,
+                          icon: const Icon(Icons.open_in_new_rounded),
+                          label: const Text('Reproductor predeterminado'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).maybePop();
+                            app.openWelcome();
+                          },
+                          icon: const Icon(Icons.waving_hand_rounded),
+                          label: const Text('Asistente de bienvenida'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text('Actualizaciones', style: tt.titleMedium),
                     const SizedBox(height: 4),
                     ListenableBuilder(
