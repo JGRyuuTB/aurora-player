@@ -3,6 +3,7 @@ import 'package:window_manager/window_manager.dart';
 
 import '../app_state.dart';
 import '../pages/settings_page.dart';
+import '../pages/library_page.dart';
 import 'm3_widgets.dart';
 
 /// Barra de menús al estilo VLC, con componentes Material 3.
@@ -153,6 +154,25 @@ class XlcMenuBar extends StatelessWidget {
                       onPressed: () => windowManager.close()),
                 ],
                 child: const Text('Medio'),
+              ),
+
+              // ───────── Biblioteca ─────────
+              SubmenuButton(
+                menuChildren: [
+                  _item(
+                    context,
+                    label: app.libraryEnabled ? 'Abrir biblioteca multimedia' : 'Biblioteca desactivada en Ajustes',
+                    icon: Icons.video_library_rounded,
+                    onPressed: app.libraryEnabled
+                        ? () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => LibraryPage(app: app),
+                              ),
+                            )
+                        : null,
+                  ),
+                ],
+                child: const Text('Biblioteca'),
               ),
 
               // ───────── Reproducción ─────────
