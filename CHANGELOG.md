@@ -1,6 +1,6 @@
 # Cambios
 
-## 2.0.90
+## 2.0.91
 
 - Se incorpora una experiencia musical automática para archivos de audio, con carátulas incrustadas y fondo desenfocado derivado de la portada.
 - Cuando no hay carátula, se muestra una ilustración musical adaptada al tema en lugar de una superficie negra.

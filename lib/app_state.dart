@@ -671,6 +671,7 @@ class AppState extends ChangeNotifier {
     _stopped = true;
     if (isVlcEngine) { await vlcController.stop(); } else { await player.stop(); }
     currentPath = null;
+    _loadMusicMetadata();
     await _prefs.remove('lastPlaybackPath');
     await _prefs.remove('lastPositionMs');
     windowManager.setTitle('XLC M3 Player');
@@ -1138,6 +1139,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _musicMetadataRequest++;
     for (final s in _subs) {
       s.cancel();
     }
