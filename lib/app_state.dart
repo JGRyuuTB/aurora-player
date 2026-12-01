@@ -245,7 +245,7 @@ class AppState extends ChangeNotifier {
     final sources = vlcController.playlist;
     if (sources.isNotEmpty && !_stopped) {
       playlist = sources.map((source) => source.uri.scheme == 'file' ? source.uri.toFilePath() : source.uri.toString()).toList();
-      index = vlcController.playlistIndex.clamp(0, playlist.length - 1).toInt();
+      index = (vlcController.playlistIndex ?? index).clamp(0, playlist.length - 1).toInt();
       currentPath = playlist[index];
       windowManager.setTitle('${fileNameOf(currentPath!)} - XLC M3 Player');
       if (value.isReady && vlcController.isAttached && !_vlcVolumeInitialized) {
