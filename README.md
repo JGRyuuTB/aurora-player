@@ -1,6 +1,6 @@
 # XLC M3 Player
 
-**Versión 1.11.0** · Reproductor multimedia para Windows.
+**Versión 2.0.89** · Reproductor multimedia para Windows.
 
 Reproductor de video para Windows hecho con **Flutter + Material Design 3**
 y motores de reproducción **VLC/libVLC** (predeterminado) y **libmpv** (vía `media_kit`), seleccionables desde Ajustes: MP4, MKV, AVI, WEBM, MOV, FLV y más, con aceleración por hardware.
@@ -42,3 +42,22 @@ La app busca versiones nuevas en los Releases de GitHub (al iniciar y desde *Ayu
 
 ## Instalador (NSIS)
 `installer/xlc_m3_player.nsi` genera un instalador clásico por usuario (sin permisos de administrador) en `%LOCALAPPDATA%\Programs\XLC M3 Player`, con accesos directos en Escritorio y Menú Inicio, desinstalador registrado en Windows y asociación "Abrir con" para video y audio.
+
+
+## Créditos y colaboradores
+
+**Desarrollador principal:** [# WaguriRyu](https://github.com/JGRyuuTB) — dirección del proyecto, integración de motores, interfaz, configuración, empaquetado y mantenimiento de XLC M3 Player.
+
+**Colaboradores tecnológicos** (proyectos y herramientas integrados; no implica que sus equipos hayan contribuido directamente al código de XLC M3 Player):
+
+- [VideoLAN](https://github.com/VideoLAN) — VLC/libVLC, motor de reproducción predeterminado.
+- [mpv](https://github.com/mpv-player) — libmpv, motor alternativo.
+- [Flutter](https://github.com/flutter) — framework de interfaz y aplicación de escritorio.
+- [media-kit](https://github.com/media-kit) — integración de reproducción MPV con Flutter.
+- [LeanFlutter](https://github.com/leanflutter) — utilidades de integración de escritorio, ventanas y arrastrar/soltar.
+- [file_picker](https://github.com/miguelpruivo/flutter_file_picker) — selección de archivos y carpetas.
+- [Flutter Community](https://github.com/fluttercommunity) — plugins y paquetes del ecosistema Flutter.
+- [Dart](https://github.com/dart-lang) — lenguaje y bibliotecas base.
+- [Google](https://github.com/google) — paquete de color dinámico.
+
+Made by the Community, for the Community.

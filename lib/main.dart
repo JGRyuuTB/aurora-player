@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
+import 'pages/credits_page.dart';
 
 import 'app_state.dart';
 import 'pages/player_page.dart';
@@ -220,7 +221,7 @@ class Shell extends StatelessWidget {
             bindings: {
               for (final e in _bindings(context).entries)
                 e.key: () {
-                  if (!app.showWelcome) e.value();
+                  if (!app.showWelcome && !app.showCredits) e.value();
                 },
             },
             child: Focus(
@@ -263,9 +264,11 @@ class Shell extends StatelessWidget {
               Positioned.fill(
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 400),
-                  child: app.showWelcome
-                      ? WelcomeOverlay(key: const ValueKey('welcome'), app: app)
-                      : const SizedBox.shrink(key: ValueKey('no-welcome')),
+                  child: app.showCredits
+                      ? CreditsPage(key: const ValueKey('credits'), app: app)
+                      : app.showWelcome
+                          ? WelcomeOverlay(key: const ValueKey('welcome'), app: app)
+                          : const SizedBox.shrink(key: ValueKey('no-welcome')),
                 ),
               ),
             ],

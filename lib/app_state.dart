@@ -104,6 +104,7 @@ class AppState extends ChangeNotifier {
     autoUpdate = _prefs.getBool('autoUpdate') ?? true;
     onboarded = _prefs.getBool('onboarded') ?? false;
     showWelcome = !onboarded;
+    showCredits = !(_prefs.getBool('creditsSeen') ?? false);
     separateSeek = _prefs.getBool('separateSeek') ?? true;
     floatingBar = _prefs.getBool('floatingBar') ?? true;
     compactBars = _prefs.getBool('compactBars') ?? false;
@@ -181,6 +182,7 @@ class AppState extends ChangeNotifier {
   // Asistente de bienvenida
   late bool onboarded;
   late bool showWelcome;
+  late bool showCredits;
 
   late ThemeMode themeMode;
   late int paletteIndex;
@@ -998,6 +1000,12 @@ class AppState extends ChangeNotifier {
   void setPalette(int i) {
     paletteIndex = i;
     _prefs.setInt('palette', i);
+    notifyListeners();
+  }
+
+  void finishCredits() {
+    showCredits = false;
+    _prefs.setBool('creditsSeen', true);
     notifyListeners();
   }
 
