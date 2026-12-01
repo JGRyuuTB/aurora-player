@@ -403,6 +403,9 @@ class AppState extends ChangeNotifier {
       if (path == null || paths.isEmpty) {
         playbackEngine = value;
         await _prefs.setInt('playbackEngine', value.index);
+        if (!startBothEngines) {
+          if (previousEngine == PlaybackEngine.vlc) { _disposeVlc(); } else { _disposeMpv(); }
+        }
         notifyListeners();
         toast('Motor predeterminado: ${value.label}');
         return;
@@ -474,6 +477,11 @@ class AppState extends ChangeNotifier {
           if (position > Duration.zero) await player.seek(position);
         }
         await _prefs.setInt('playbackEngine', value.index);
+        // En modo de un solo motor, libera el anterior una vez que el nuevo
+        // ya restauró la sesión y confirmó que su superficie está disponible.
+        if (!startBothEngines) {
+          if (previousEngine == PlaybackEngine.vlc) { _disposeVlc(); } else { _disposeMpv(); }
+        }
         toast('Motor cambiado a ${value.label}');
       } catch (error) {
         playbackEngine = previousEngine;
