@@ -341,39 +341,42 @@ class AppState extends ChangeNotifier {
         } else {
           await player.pause();
         }
-        if (!isAudioFilePath(path) &&
-            !await _waitForVideoSurfaceReady(
-              path: path,
-              requestId: _openRequestId,
-            )) {
-          playbackEngine = previousEngine;
-          await _prefs.setInt('playbackEngine', previousEngine.index);
-          // Si la nueva superficie no llegó a estar disponible, recuperar
-          // la reproducción en el motor anterior en vez de dejarlo pausado.
-          if (wasPlaying) {
-            if (previousEngine == PlaybackEngine.vlc) {
-              await vlcController.play();
-            } else {
-              await player.play();
-            }
-          }
-          return;
-        }
         if (value == PlaybackEngine.vlc) {
+          // VLC necesita recibir primero la lista para inicializar su salida
+          // nativa. Esperar isAttached antes de setPlaylist puede bloquear
+          // porque esa llamada es precisamente la que inicia la inicialización.
           await vlcController.setPlaylist(
             playlist.asMap().entries.map((entry) => VlcMediaSource(
               uri: Uri.file(entry.value),
               startPosition: entry.key == index ? position : Duration.zero,
             )).toList(),
-            initialIndex: index, autoPlay: wasPlaying, autoAdvance: true,
+            initialIndex: index, autoPlay: false, autoAdvance: true,
             loopMode: switch (repeat) {
               XlcRepeat.none => VlcPlaylistLoopMode.none,
               XlcRepeat.all => VlcPlaylistLoopMode.loopAll,
               XlcRepeat.one => VlcPlaylistLoopMode.loopOne,
             },
           );
+          if (!isAudioFilePath(path) &&
+              !await _waitForVideoSurfaceReady(
+                path: path,
+                requestId: _openRequestId,
+              )) {
+            throw TimeoutException('La salida de vídeo VLC no se inicializó a tiempo');
+          }
+          if (wasPlaying) await vlcController.play();
         } else {
-          await player.open(Playlist(playlist.map((path) => Media(path)).toList(), index: index), play: wasPlaying);
+          if (!isAudioFilePath(path) &&
+              !await _waitForVideoSurfaceReady(
+                path: path,
+                requestId: _openRequestId,
+              )) {
+            throw TimeoutException('La textura de vídeo MPV no se inicializó a tiempo');
+          }
+          await player.open(
+            Playlist(playlist.map((path) => Media(path)).toList(), index: index),
+            play: wasPlaying,
+          );
           if (position > Duration.zero) await player.seek(position);
         }
         toast('Motor cambiado a ${value.label}');
@@ -550,7 +553,12 @@ class AppState extends ChangeNotifier {
     }
     try {
       check();
-      await ready.future;
+      // Una superficie nativa que no llega a adjuntarse no debe dejar
+      // bloqueada la cola de apertura indefinidamente.
+      await ready.future.timeout(
+        const Duration(seconds: 12),
+        onTimeout: () {},
+      );
       return isCurrent() && isReady();
     } finally {
       removeListener(check);
@@ -621,22 +629,33 @@ class AppState extends ChangeNotifier {
           await _prefs.setInt('savedPlaylistIndex', index);
         }
         if (requestId != _openRequestId) return;
-        // Los archivos de audio no necesitan una superficie de vídeo.
-        // Para vídeo esperamos al montaje real antes de permitir autoplay.
-        if (!isAudioFilePath(validPaths.first) &&
-            !await _waitForVideoSurfaceReady(
-              path: validPaths.first,
-              requestId: requestId,
-            )) {
-          return;
-        }
-        if (requestId != _openRequestId) return;
+        // MPV puede esperar a que Flutter registre la textura antes de abrir.
+        // VLC sigue el orden inverso: setPlaylist inicializa la salida nativa,
+        // luego esperamos a que se adjunte y finalmente iniciamos la reproducción.
         if (isVlcEngine) {
+          final isAudio = isAudioFilePath(validPaths.first);
           await vlcController.setPlaylist(
             validPaths.map((path) => VlcMediaSource(uri: Uri.file(path))).toList(),
-            autoPlay: true, autoAdvance: true,
+            autoPlay: isAudio, autoAdvance: true,
           );
+          if (!isAudio &&
+              !await _waitForVideoSurfaceReady(
+                path: validPaths.first,
+                requestId: requestId,
+              )) {
+            throw TimeoutException('VLC no pudo inicializar la salida de vídeo en 12 segundos');
+          }
+          if (requestId != _openRequestId) return;
+          if (!isAudio) await vlcController.play();
         } else {
+          if (!isAudioFilePath(validPaths.first) &&
+              !await _waitForVideoSurfaceReady(
+                path: validPaths.first,
+                requestId: requestId,
+              )) {
+            throw TimeoutException('MPV no pudo inicializar la textura de vídeo en 12 segundos');
+          }
+          if (requestId != _openRequestId) return;
           await player.open(Playlist(validPaths.map((path) => Media(path)).toList()));
         }
       });

@@ -1,5 +1,11 @@
 # Cambios
 
+## 2.0.94
+
+- Se corrige el bloqueo al abrir vídeos con VLC: ahora se carga primero la lista para inicializar la salida nativa y después se espera a que la superficie esté adjunta antes de reproducir.
+- El cambio entre VLC y MPV usa el orden de inicialización adecuado para cada motor y conserva la posición y el estado de reproducción.
+- La espera de superficies de vídeo tiene un límite de 12 segundos y muestra un error recuperable en lugar de dejar la apertura bloqueada indefinidamente.
+
 ## 2.0.93
 
 - Se sustituyen los indicadores circulares de carga compartidos por VLC y MPV por el indicador de formas dinámicas Material 3 Expressive.
