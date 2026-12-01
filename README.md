@@ -1,9 +1,9 @@
 # XLC M3 Player
 
-**Versión 1.10.0** · Reproductor multimedia para Windows.
+**Versión 1.11.0** · Reproductor multimedia para Windows.
 
 Reproductor de video para Windows hecho con **Flutter + Material Design 3**
-y motor de reproducción **libmpv** (vía `media_kit`): MP4, MKV, AVI, WEBM, MOV, FLV y más, con aceleración por hardware.
+y motores de reproducción **VLC/libVLC** (predeterminado) y **libmpv** (vía `media_kit`), seleccionables desde Ajustes: MP4, MKV, AVI, WEBM, MOV, FLV y más, con aceleración por hardware.
 
 ## Características
 - Interfaz estilo **VLC** con componentes **Material 3**: barra de menús (Medio, Reproducción, Audio, Video, Subtítulos, Herramientas, Vista, Ayuda), área de video, barra de búsqueda, fila de controles y panel lateral de lista de reproducción
@@ -15,6 +15,8 @@ y motor de reproducción **libmpv** (vía `media_kit`): MP4, MKV, AVI, WEBM, MOV
 - Pistas de audio y subtítulos, cargar subtítulos externos, personalización de tamaño/color/fondo de subtítulos, velocidad, ajuste del video, siempre visible, interfaz mínima y pantalla completa con controles flotantes
 - Exploración recursiva opcional de carpetas, carátulas resueltas por lotes limitados y restauración de la lista al iniciar
 - Perfiles de caché: ahorro (16 MB), equilibrado (32 MB) y rendimiento (64 MB); ahorro reduce animaciones sin limitar FPS ni calidad
+- Selección de motor VLC/libVLC (predeterminado) o MPV/libmpv desde Ajustes
+- Reproducción VLC nativa con controles básicos de transporte, búsqueda, volumen y velocidad
 - Diagnóstico de reproducción con resolución, búfer y parámetros de audio
 - Operaciones de transporte serializadas para evitar conflictos al cambiar, quitar o detener elementos rápidamente
 - Reanudación opcional de la última posición (se guarda aproximadamente cada quince segundos y al pausar)
