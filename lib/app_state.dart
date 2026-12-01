@@ -160,6 +160,7 @@ class AppState extends ChangeNotifier {
   final List<VlcTrackDescription> _vlcAudioTracks = [];
   final List<VlcTrackDescription> _vlcSubtitleTracks = [];
   bool _loadingVlcTracks = false;
+  bool _vlcVolumeInitialized = false;
   String? _vlcTrackPath;
   final _subs = <StreamSubscription>[];
 
@@ -247,7 +248,12 @@ class AppState extends ChangeNotifier {
       index = vlcController.playlistIndex.clamp(0, playlist.length - 1).toInt();
       currentPath = playlist[index];
       windowManager.setTitle('${fileNameOf(currentPath!)} - XLC M3 Player');
+      if (value.isReady && vlcController.isAttached && !_vlcVolumeInitialized) {
+        _vlcVolumeInitialized = true;
+        vlcController.setVolume((_prefs.getDouble('volume') ?? 100).round());
+      }
       if (value.isReady && _vlcTrackPath != currentPath) _refreshVlcTracks();
+      _savePlaybackPosition(value.position);
     }
     notifyListeners();
   }
