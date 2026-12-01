@@ -295,7 +295,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final imageProvider = artwork == null ? null : MemoryImage(artwork);
     final path = app.currentPath ?? '';
     final fallbackTitle =
-        fileNameOf(path).replaceFirst(RegExp(r'\\.[^.]+$'), '');
+        fileNameOf(path).replaceFirst(RegExp(r'\.[^.]+$'), '');
     final taggedTitle = metadata?.title?.trim();
     final title = taggedTitle != null && taggedTitle.isNotEmpty
         ? taggedTitle
