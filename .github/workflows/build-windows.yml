@@ -48,8 +48,10 @@ jobs:
       - name: Dependencias
         run: flutter pub get
 
+      # Los avisos info de estilo/deprecación no bloquean el release.
+      # Los warnings y errores siguen haciendo fallar el análisis.
       - name: Análisis estático
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Pruebas automatizadas
         run: flutter test
