@@ -367,6 +367,14 @@ class AppState extends ChangeNotifier {
         }
 
         if (value == PlaybackEngine.vlc) {
+          // La vista VLC solo se monta cuando hay un medio y el motor cambia.
+          // Esperamos al frame para que el controlador nativo esté adjunto
+          // antes de enviarle la lista.
+          await WidgetsBinding.instance.endOfFrame;
+          if (requestAtCall != _openRequestId) {
+            await _prefs.setInt('playbackEngine', value.index);
+            return;
+          }
           await vlcController.setPlaylist(
             paths.asMap().entries.map((entry) => VlcMediaSource(
               uri: Uri.file(entry.value),
@@ -689,6 +697,10 @@ class AppState extends ChangeNotifier {
         // VLC sigue el orden inverso: setPlaylist inicializa la salida nativa,
         // luego esperamos a que se adjunte y finalmente iniciamos la reproducción.
         if (isVlcEngine) {
+          // currentPath ya está publicado, pero el siguiente frame es el que
+          // monta VlcPlayer dentro de AnimatedSwitcher.
+          await WidgetsBinding.instance.endOfFrame;
+          if (requestId != _openRequestId) return;
           final isAudio = isAudioFilePath(validPaths.first);
           await vlcController.setPlaylist(
             validPaths.map((path) => VlcMediaSource(uri: Uri.file(path))).toList(),
