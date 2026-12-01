@@ -399,8 +399,8 @@ class _PlayerPageState extends State<PlayerPage> {
                       ),
                     ),
             ),
-            // Progreso lineal ondulado mientras carga
-            Positioned(
+            // El indicador de buffer de MPV solo se consulta cuando ese motor está activo.
+            if (!app.isVlcEngine) Positioned(
               top: 0,
               left: 0,
               right: 0,
@@ -418,8 +418,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 ),
               ),
             ),
-            // Indicador circular central
-            Center(
+            if (!app.isVlcEngine) Center(
               child: IgnorePointer(
                 child: StreamBuilder<bool>(
                   stream: p.stream.buffering,
