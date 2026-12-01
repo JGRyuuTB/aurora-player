@@ -152,10 +152,11 @@ class _PlayerPageState extends State<PlayerPage> {
           final floating = fs || app.floatingBar;
 
           final stage = AnimatedContainer(
-            duration: (fs || app.reduceMotion || app.fullscreenTransition) ? Duration.zero : const Duration(milliseconds: 180),
+            duration: app.reduceMotion ? Duration.zero : const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
             color: hasVideo ? Colors.black : cs.surfaceContainerLow,
             child: AnimatedSwitcher(
-              duration: (app.reduceMotion || app.fullscreenTransition) ? Duration.zero : const Duration(milliseconds: 180),
+              duration: app.reduceMotion ? Duration.zero : const Duration(milliseconds: 240),
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
               child: hasVideo
@@ -212,7 +213,9 @@ class _PlayerPageState extends State<PlayerPage> {
                   ),
                 ),
               if (floating)
-                Positioned(
+                AnimatedPositioned(
+                  duration: app.reduceMotion ? Duration.zero : const Duration(milliseconds: 280),
+                  curve: Curves.easeOutCubic,
                   left: fs ? (_compact ? 16 : 24) : (_compact ? 10 : 16),
                   right: fs ? (_compact ? 16 : 24) : (_compact ? 10 : 16),
                   bottom: fs ? (_compact ? 16 : 24) : (_compact ? 10 : 16),
@@ -220,11 +223,11 @@ class _PlayerPageState extends State<PlayerPage> {
                     ignoring: !showOverlay,
                     child: AnimatedSlide(
                       offset: showOverlay ? Offset.zero : const Offset(0, 0.3),
-                      duration: (app.reduceMotion || app.fullscreenTransition) ? Duration.zero : const Duration(milliseconds: 300),
+                      duration: app.reduceMotion ? Duration.zero : const Duration(milliseconds: 280),
                       curve: Curves.easeOutCubic,
                       child: AnimatedOpacity(
                         opacity: showOverlay ? 1 : 0,
-                        duration: (app.reduceMotion || app.fullscreenTransition) ? Duration.zero : const Duration(milliseconds: 250),
+                        duration: app.reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
                         child: MouseRegion(
                           onEnter: (_) => _barHover = true,
                           onExit: (_) {
