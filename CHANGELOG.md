@@ -1,3 +1,9 @@
+## 2.1.0
+- Amplía a 30 segundos la espera de la superficie nativa de VLC para tolerar inicializaciones lentas en Windows y muestra un error más preciso si no llega a adjuntarse.
+- Actualiza el mínimo de Dart a 3.14 y renueva las dependencias compatibles del reproductor, interfaz, selector de archivos y ventana.
+- Migra `desktop_drop` a su API actual y conserva la API anterior de `window_manager` mediante su capa de compatibilidad.
+- Mantiene `vlc_player` 3.1.0 y `media_kit_libs_windows_video` 1.0.11, que ya estaban en sus versiones actuales consultadas.
+
 ## 2.0.96
 - Aísla los eventos de VLC y MPV para que el motor inactivo no sobrescriba el estado global.
 - Sincroniza volumen, velocidad, pitch, repetición y aleatorio al cambiar de motor.

@@ -612,7 +612,7 @@ class AppState extends ChangeNotifier {
       // Una superficie nativa que no llega a adjuntarse no debe dejar
       // bloqueada la cola de apertura indefinidamente.
       await ready.future.timeout(
-        const Duration(seconds: 12),
+        isVlcEngine ? const Duration(seconds: 30) : const Duration(seconds: 12),
         onTimeout: () {},
       );
       return isCurrent() && isReady();
@@ -699,7 +699,7 @@ class AppState extends ChangeNotifier {
                 path: validPaths.first,
                 requestId: requestId,
               )) {
-            throw TimeoutException('VLC no pudo inicializar la salida de vídeo en 12 segundos');
+            throw TimeoutException('VLC no pudo adjuntar la salida de vídeo en 30 segundos. La inicialización nativa no terminó a tiempo.');
           }
           if (requestId != _openRequestId) return;
           if (!isAudio) await vlcController.play();

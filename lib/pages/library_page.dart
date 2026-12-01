@@ -210,7 +210,6 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _changeCover(_LibraryGroup group) async {
     final selected = await FilePicker.platform.pickFiles(
       type: FileType.image,
-      allowMultiple: false,
     );
     final path = selected?.files.isNotEmpty == true ? selected!.files.first.path : null;
     if (!mounted || path == null || path.isEmpty) return;
