@@ -1166,73 +1166,157 @@ class _VlcTransportBar extends StatelessWidget {
     return ValueListenableBuilder<VlcPlayerValue>(
       valueListenable: app.vlcController,
       builder: (context, value, _) {
-        final max = value.duration.inMilliseconds > 0 ? value.duration.inMilliseconds.toDouble() : 1.0;
+        final cs = Theme.of(context).colorScheme;
+        final compact = app.compactBars;
+        final floating = app.fullscreen || app.floatingBar;
+        final max = value.duration.inMilliseconds > 0
+            ? value.duration.inMilliseconds.toDouble() : 1.0;
         final position = value.position.inMilliseconds.toDouble().clamp(0.0, max);
         final volume = value.volume.toDouble().clamp(0.0, 100.0);
-        return Material(
-          color: Theme.of(context).colorScheme.surfaceContainer,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Slider(
-                  value: position,
-                  max: max,
-                  onChanged: value.isSeekable ? (v) => app.seekTo(Duration(milliseconds: v.round())) : null,
-                ),
-                Row(
-                  children: [
-                    IconButton(onPressed: app.previous, icon: const Icon(Icons.skip_previous_rounded)),
-                    IconButton.filled(
-                      onPressed: app.togglePlay,
-                      icon: Icon(value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded),
-                    ),
-                    IconButton(onPressed: app.stop, icon: const Icon(Icons.stop_rounded)),
-                    IconButton(onPressed: app.next, icon: const Icon(Icons.skip_next_rounded)),
-                    PopupMenuButton<double>(
-                      initialValue: value.playbackSpeed,
-                      onSelected: app.setRate,
-                      itemBuilder: (_) => [
-                        for (final speed in kSpeeds)
-                          PopupMenuItem(value: speed, child: Text(speedLabel(speed))),
-                      ],
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Text(speedLabel(value.playbackSpeed)),
-                      ),
-                    ),
-                    const Spacer(),
-                    PopupMenuButton<TrackEntry>(
-                      tooltip: 'Pista de audio',
-                      onSelected: (entry) => entry.onTap(),
-                      itemBuilder: (_) => [
-                        for (final entry in app.audioEntries())
-                          PopupMenuItem(value: entry, child: Text(entry.label)),
-                      ],
-                      child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.audiotrack_rounded)),
-                    ),
-                    PopupMenuButton<TrackEntry>(
-                      tooltip: 'Pista de subtítulos',
-                      onSelected: (entry) => entry.onTap(),
-                      itemBuilder: (_) => [
-                        for (final entry in app.subtitleEntries())
-                          PopupMenuItem(value: entry, child: Text(entry.label)),
-                      ],
-                      child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.closed_caption_rounded)),
-                    ),
-                    IconButton(onPressed: app.pickSubtitle, icon: const Icon(Icons.subtitles_rounded)),
-                    IconButton(
-                      onPressed: app.toggleMute,
-                      icon: Icon(volume == 0 ? Icons.volume_off_rounded : Icons.volume_up_rounded),
-                    ),
-                    SizedBox(width: 100, child: Slider(value: volume, onChanged: app.setVolume)),
-                    IconButton(onPressed: app.toggleFullscreen, icon: const Icon(Icons.fullscreen_rounded)),
+        final content = Padding(
+          padding: EdgeInsets.fromLTRB( compact ? 14 : 18,
+              compact ? 4 : 10, compact ? 14 : 18, compact ? 4 : 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(children: [
+                SizedBox(width: 64, child: Text(fmtDuration(value.position),
+                    style: Theme.of(context).textTheme.labelMedium)),
+                Expanded(child: M3Slider(
+                  style: app.progressStyle,
+                  height: compact ? 26 : 34,
+                  wavy: app.progressStyle == ProgressStyle.wave,
+                  active: value.isPlaying,
+                  value: position, max: max,
+                  onChanged: value.isSeekable
+                      ? (v) => app.seekTo(Duration(milliseconds: v.round()))
+                      : null,
+                  labelBuilder: (v) => fmtDuration(Duration(milliseconds: v.round())),
+                )),
+                SizedBox(width: 64, child: Text(fmtDuration(value.duration),
+                    textAlign: TextAlign.end,
+                    style: Theme.of(context).textTheme.labelMedium)),
+              ]),
+              Row(children: [
+                IconButton(
+                  tooltip: 'Anterior (P)',
+                  onPressed: app.previous,
+                  icon: const Icon(Icons.skip_previous_rounded)),
+                IconButton.filled(
+                  tooltip: value.isPlaying ? 'Pausa (Espacio)' : 'Reproducir (Espacio)',
+                  onPressed: app.togglePlay,
+                  icon: Icon(value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded)),
+                IconButton(
+                  tooltip: 'Detener (S)',
+                  onPressed: app.stop,
+                  icon: const Icon(Icons.stop_rounded)),
+                IconButton(
+                  tooltip: 'Siguiente (N)',
+                  onPressed: app.next,
+                  icon: const Icon(Icons.skip_next_rounded)),
+                IconButton.filledTonal(
+                  tooltip: 'Lista de reproducción (Ctrl+L)',
+                  isSelected: app.showPlaylist,
+                  onPressed: () => app.setShowPlaylist(!app.showPlaylist),
+                  icon: const Icon(Icons.queue_music_rounded)),
+                IconButton.outlined(
+                  tooltip: 'Repetir (L)',
+                  isSelected: app.repeat != XlcRepeat.none,
+                  onPressed: app.cycleRepeat,
+                  icon: Icon(app.repeat == XlcRepeat.one
+                      ? Icons.repeat_one_rounded : Icons.repeat_rounded)),
+                IconButton.filledTonal(
+                  tooltip: 'Aleatorio (R)',
+                  isSelected: app.shuffle,
+                  onPressed: app.toggleShuffle,
+                  icon: const Icon(Icons.shuffle_rounded)),
+                const Spacer(),
+                PopupMenuButton<double>(
+                  initialValue: value.playbackSpeed,
+                  tooltip: 'Velocidad',
+                  onSelected: app.setRate,
+                  itemBuilder: (_) => [
+                    for (final speed in kSpeeds)
+                      PopupMenuItem(value: speed, child: Text(speedLabel(speed))),
                   ],
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(speedLabel(value.playbackSpeed)),
+                  ),
                 ),
-              ],
-            ),
+                PopupMenuButton<TrackEntry>(
+                  tooltip: 'Pista de audio',
+                  onSelected: (entry) => entry.onTap(),
+                  itemBuilder: (_) => [
+                    for (final entry in app.audioEntries())
+                      PopupMenuItem(value: entry, child: Text(entry.label)),
+                  ],
+                  child: const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: Icon(Icons.audiotrack_rounded)),
+                ),
+                PopupMenuButton<TrackEntry>(
+                  tooltip: 'Pista de subtítulos',
+                  onSelected: (entry) => entry.onTap(),
+                  itemBuilder: (_) => [
+                    for (final entry in app.subtitleEntries())
+                      PopupMenuItem(value: entry, child: Text(entry.label)),
+                  ],
+                  child: const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: Icon(Icons.closed_caption_rounded)),
+                ),
+                IconButton(
+                  tooltip: 'Agregar subtítulos',
+                  onPressed: app.pickSubtitle,
+                  icon: const Icon(Icons.subtitles_rounded)),
+                IconButton(
+                  tooltip: 'Silenciar (M)',
+                  onPressed: app.toggleMute,
+                  icon: Icon(volumeIcon(volume))),
+                SizedBox(
+                  width: compact ? 76 : 112,
+                  child: M3Slider(
+                    value: volume, max: 100, height: compact ? 24 : 30,
+                    onChanged: app.setVolume,
+                    labelBuilder: (v) => '${v.round()} %',
+                  )),
+                IconButton.filledTonal(
+                  tooltip: app.fullscreen
+                      ? 'Salir de pantalla completa (Esc)'
+                      : 'Pantalla completa (F)',
+                  onPressed: app.toggleFullscreen,
+                  icon: Icon(app.fullscreen
+                      ? Icons.fullscreen_exit_rounded
+                      : Icons.fullscreen_rounded)),
+              ]),
+            ],
           ),
+        );
+        final shape = RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(28),
+          side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.45)),
+        );
+        final panel = Material(
+          color: floating
+              ? cs.surfaceContainer.withValues(alpha: 0.78)
+              : cs.surfaceContainer,
+          shape: shape,
+          child: content,
+        );
+        return Padding(
+          padding: floating
+              ? EdgeInsets.all(compact ? 10 : 16)
+              : EdgeInsets.fromLTRB(12, compact ? 4 : 10, 12, compact ? 6 : 12),
+          child: floating
+              ? ClipRRect(
+                  borderRadius: BorderRadius.circular(28),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                    child: panel,
+                  ),
+                )
+              : panel,
         );
       },
     );
