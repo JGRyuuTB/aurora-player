@@ -967,8 +967,7 @@ class _PlayerPageState extends State<PlayerPage> {
     return ListenableBuilder(
       listenable: app,
       builder: (_, __) {
-        final raw = app.isVlcEngine ? app.vlcController.value.volume.toDouble() : p.state.volume;
-        final v = raw.clamp(0.0, 100.0).toDouble();
+        final v = app.volume.clamp(0.0, 100.0).toDouble();
         return Row(mainAxisSize: MainAxisSize.min, children: [
           IconButton(tooltip: 'Silenciar (M)', icon: swapIcon(volumeIcon(v)), onPressed: app.toggleMute),
           const SizedBox(width: 4),

@@ -129,7 +129,8 @@ class AppState extends ChangeNotifier {
     controller = VideoController(player);
     vlcController = VlcPlayerController(eventThrottleInterval: const Duration(milliseconds: 200));
     vlcController.addListener(_onVlcChanged);
-    player.setVolume(_prefs.getDouble('volume') ?? 100);
+    volume = (_prefs.getDouble('volume') ?? 100).clamp(0.0, 100.0).toDouble();
+    player.setVolume(volume);
     player.setPitch(audioPitch);
     _subs.addAll([
       player.stream.playlist.listen(_onPlaylist),
@@ -224,6 +225,7 @@ class AppState extends ChangeNotifier {
   late int subtitleBackgroundColor;
   XlcRepeat repeat = XlcRepeat.none;
   bool shuffle = false;
+  double volume = 100;
   double _lastVolume = 100;
 
   // OSD
@@ -675,23 +677,27 @@ class AppState extends ChangeNotifier {
 
   void setVolume(double v) {
     final value = v.clamp(0.0, 100.0).toDouble();
+    // Mantener un único valor observable para ambos motores evita que el
+    // slider vuelva al valor anterior al terminar el gesto de arrastre.
+    volume = value;
     if (isVlcEngine) {
       if (vlcController.isAttached) vlcController.setVolume(value.round());
     } else {
       player.setVolume(value);
     }
     _prefs.setDouble('volume', value);
+    notifyListeners();
   }
 
   void volumeBy(double delta) {
-    final current = isVlcEngine ? vlcController.value.volume.toDouble().clamp(0.0, 100.0) : player.state.volume;
+    final current = volume;
     final v = (current + delta).clamp(0.0, 100.0).toDouble();
     setVolume(v);
     showOsd(volumeIcon(v), '${v.round()} %', progress: v / 100);
   }
 
   void toggleMute() {
-    final currentVolume = isVlcEngine ? vlcController.value.volume.toDouble() : player.state.volume;
+    final currentVolume = volume;
     if (currentVolume > 0) {
       _lastVolume = currentVolume;
       setVolume(0);
@@ -1005,6 +1011,10 @@ class AppState extends ChangeNotifier {
 
   void finishCredits() {
     showCredits = false;
+    // Los créditos son la primera pantalla del flujo de bienvenida. Aunque
+    // una instalación anterior ya estuviera marcada como configurada, al
+    // continuar desde aquí debe abrirse el asistente y no saltar al player.
+    showWelcome = true;
     _prefs.setBool('creditsSeen', true);
     notifyListeners();
   }
