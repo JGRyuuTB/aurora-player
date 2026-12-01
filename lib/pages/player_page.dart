@@ -198,7 +198,13 @@ class _PlayerPageState extends State<PlayerPage> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              M3LoadingIndicator(size: 22, color: Colors.white),
+                              const ExpressiveLoadingIndicator(
+                                color: Colors.white,
+                                constraints: BoxConstraints(
+                                  minWidth: 22, minHeight: 22,
+                                  maxWidth: 22, maxHeight: 22,
+                                ),
+                              ),
                               const SizedBox(width: 14),
                               Text(
                                 'Abriendo archivo…',
@@ -606,7 +612,13 @@ class _PlayerPageState extends State<PlayerPage> {
                         color: cs.surfaceContainerHigh.withValues(alpha: 0.92),
                         shape: BoxShape.circle,
                       ),
-                      child: M3LoadingIndicator(size: 34, color: cs.primary),
+                      child: ExpressiveLoadingIndicator(
+                color: cs.primary,
+                constraints: const BoxConstraints(
+                  minWidth: 34, minHeight: 34,
+                  maxWidth: 34, maxHeight: 34,
+                ),
+              ),
                     ),
                   ),
                 ),
