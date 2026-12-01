@@ -1,3 +1,10 @@
+## 2.0.95
+- Serializa los cambios de motor y la restauración de sesión con las operaciones de reproducción.
+- Evita aplicar metadatos de pistas VLC de un archivo anterior.
+- Conserva la posición y el estado de reproducción al cambiar el modo de repetición.
+- Libera los notificadores OSD al cerrar AppState.
+- Hace más resistente el escaneo de bibliotecas grandes y carpetas inaccesibles.
+
 # Cambios
 
 ## 2.0.94

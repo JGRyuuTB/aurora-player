@@ -113,53 +113,79 @@ class _LibraryPageState extends State<LibraryPage> {
       _error = null;
     });
     final grouped = <String, List<String>>{};
-    for (final root in List<String>.of(_roots)) {
-      final directory = Directory(root);
-      if (!await directory.exists()) continue;
-      try {
-        await for (final entity in directory.list(
-          recursive: widget.app.recursiveFolderScan,
-          followLinks: false,
-        )) {
-          if (entity is! File || !_isMedia(entity.path)) continue;
-          final normalized = entity.path.replaceAll('\\', '/');
-          final normalizedRoot = root.replaceAll('\\', '/').replaceAll(RegExp(r'/$'), '');
-          final relative = normalized.length > normalizedRoot.length
-              ? normalized.substring(normalizedRoot.length).replaceFirst(RegExp(r'^/'), '')
-              : _basename(entity.path);
-          final parts = relative.split('/');
-          final groupPath = parts.length > 1
-              ? '$root${Platform.pathSeparator}${parts.first}'
-              : root;
-          (grouped[groupPath] ??= <String>[]).add(entity.path);
+    final scanErrors = <String>[];
+    try {
+      for (final root in List<String>.of(_roots)) {
+        if (!mounted || generation != _scanGeneration) return;
+        try {
+          final directory = Directory(root);
+          if (!await directory.exists()) {
+            scanErrors.add('No existe: $root');
+            continue;
+          }
+          await for (final entity in directory.list(
+            recursive: widget.app.recursiveFolderScan,
+            followLinks: false,
+          )) {
+            if (!mounted || generation != _scanGeneration) return;
+            if (entity is! File || !_isMedia(entity.path)) continue;
+            final normalized = entity.path.replaceAll('\\', '/');
+            final normalizedRoot = root.replaceAll('\\', '/').replaceAll(RegExp(r'/$'), '');
+            final relative = normalized.length > normalizedRoot.length
+                ? normalized.substring(normalizedRoot.length).replaceFirst(RegExp(r'^/'), '')
+                : _basename(entity.path);
+            final parts = relative.split('/');
+            final groupPath = parts.length > 1
+                ? '$root${Platform.pathSeparator}${parts.first}'
+                : root;
+            (grouped[groupPath] ??= <String>[]).add(entity.path);
+          }
+        } on FileSystemException catch (error) {
+          scanErrors.add('No se pudo leer $root: ${error.message}');
         }
-      } on FileSystemException catch (e) {
-        _error = 'No se pudo leer: ${e.message}';
+      }
+
+      final result = <_LibraryGroup>[];
+      final entries = grouped.entries.toList();
+      // Resolver carátulas en lotes pequeños para limitar operaciones de disco.
+      for (var offset = 0; offset < entries.length; offset += 8) {
+        if (!mounted || generation != _scanGeneration) return;
+        final batch = entries.skip(offset).take(8).toList();
+        final resolved = await Future.wait(batch.map((entry) async {
+          entry.value.sort((a, b) => _basename(a).toLowerCase().compareTo(_basename(b).toLowerCase()));
+          String? cover;
+          try {
+            final manual = _covers[entry.key];
+            final manualExists = manual != null && await File(manual).exists();
+            cover = manualExists ? manual : await _findAutomaticCover(entry.key);
+          } on FileSystemException {
+            cover = null;
+          }
+          return _LibraryGroup(
+            path: entry.key,
+            title: _basename(entry.key),
+            files: List.unmodifiable(entry.value),
+            cover: cover,
+          );
+        }));
+        result.addAll(resolved);
+      }
+      result.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+      if (!mounted || generation != _scanGeneration) return;
+      setState(() {
+        _groups = result;
+        _error = scanErrors.isEmpty ? null : scanErrors.take(3).join('\\n');
+      });
+    } catch (error) {
+      if (!mounted || generation != _scanGeneration) return;
+      setState(() {
+        _error = 'No se pudo completar la exploración: $error';
+      });
+    } finally {
+      if (mounted && generation == _scanGeneration) {
+        setState(() => _loading = false);
       }
     }
-
-    final result = <_LibraryGroup>[];
-    final entries = grouped.entries.toList();
-    // Resolver carátulas en lotes pequeños para no lanzar cientos de
-    // operaciones de disco simultáneas en bibliotecas grandes.
-    for (var offset = 0; offset < entries.length; offset += 8) {
-      final batch = entries.skip(offset).take(8).toList();
-      final resolved = await Future.wait(batch.map((entry) async {
-        entry.value.sort((a, b) => _basename(a).toLowerCase().compareTo(_basename(b).toLowerCase()));
-        final manual = _covers[entry.key];
-        final manualExists = manual != null && await File(manual).exists();
-        final cover = manualExists ? manual : await _findAutomaticCover(entry.key);
-        return _LibraryGroup(path: entry.key, title: _basename(entry.key), files: List.unmodifiable(entry.value), cover: cover);
-      }));
-      result.addAll(resolved);
-      if (!mounted || generation != _scanGeneration) return;
-    }
-    result.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-    if (!mounted || generation != _scanGeneration) return;
-    setState(() {
-      _groups = result;
-      _loading = false;
-    });
   }
 
   Future<void> _addFolder() async {
