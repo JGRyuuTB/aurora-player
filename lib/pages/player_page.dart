@@ -955,57 +955,33 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Widget _volume(int tier) {
     final cs = Theme.of(context).colorScheme;
-    return StreamBuilder<double>(
-      stream: p.stream.volume,
-      initialData: p.state.volume,
-      builder: (_, s) {
-        final v = (s.data ?? 100.0).clamp(0.0, 100.0).toDouble();
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              tooltip: 'Silenciar (M)',
-              icon: swapIcon(volumeIcon(v)),
-              onPressed: app.toggleMute,
-            ),
-            const SizedBox(width: 4),
-            SizedBox(
-              width: tier == 0 ? 130 : (tier == 1 ? 90 : 80),
-              child: M3Slider(
-                value: v,
-                max: 100,
-                height: _compact ? 24 : 32,
-                onChanged: (x) {
-                  app.setVolume(x);
-                  _poke();
-                },
-                labelBuilder: (x) => '${x.round()} %',
-              ),
-            ),
-            if (tier == 0)
-              SizedBox(
-                width: 48,
-                child: Text(
-                  '${v.round()} %',
-                  textAlign: TextAlign.end,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: cs.onSurfaceVariant,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-          ],
-        );
+    return ListenableBuilder(
+      listenable: app,
+      builder: (_, __) {
+        final raw = app.isVlcEngine ? app.vlcController.value.volume.toDouble() : p.state.volume;
+        final v = raw.clamp(0.0, 100.0).toDouble();
+        return Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(tooltip: 'Silenciar (M)', icon: swapIcon(volumeIcon(v)), onPressed: app.toggleMute),
+          const SizedBox(width: 4),
+          SizedBox(width: tier == 0 ? 130 : (tier == 1 ? 90 : 80),
+            child: M3Slider(value: v, max: 100, height: _compact ? 24 : 32,
+              onChanged: (x) { app.setVolume(x); _poke(); },
+              labelBuilder: (x) => '${x.round()} %')),
+          if (tier == 0) SizedBox(width: 48, child: Text('${v.round()} %',
+            textAlign: TextAlign.end,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: cs.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()]))),
+        ]);
       },
     );
   }
 
   Widget _speedMenu({required bool compact}) {
-    return StreamBuilder<double>(
-      stream: p.stream.rate,
-      initialData: p.state.rate,
-      builder: (_, s) {
-        final rate = s.data ?? 1.0;
+    return ListenableBuilder(
+      listenable: app,
+      builder: (_, __) {
+        final rate = app.isVlcEngine ? app.vlcController.value.playbackSpeed : p.state.rate;
         return MenuAnchor(
           menuChildren: [
             for (final r in kSpeeds)
@@ -1018,20 +994,13 @@ class _PlayerPageState extends State<PlayerPage> {
               ),
           ],
           builder: (context, controller, _) {
-            void toggle() =>
-                controller.isOpen ? controller.close() : controller.open();
-            if (compact) {
-              return IconButton.filledTonal(
-                tooltip: 'Velocidad (${speedLabel(rate)})',
-                icon: const Icon(Icons.speed_rounded),
-                onPressed: toggle,
-              );
-            }
+            void toggle() => controller.isOpen ? controller.close() : controller.open();
+            if (compact) return IconButton.filledTonal(
+              tooltip: 'Velocidad (${speedLabel(rate)})',
+              icon: const Icon(Icons.speed_rounded), onPressed: toggle);
             return FilledButton.tonalIcon(
               icon: const Icon(Icons.speed_rounded),
-              label: Text(speedLabel(rate)),
-              onPressed: toggle,
-            );
+              label: Text(speedLabel(rate)), onPressed: toggle);
           },
         );
       },
