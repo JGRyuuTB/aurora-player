@@ -863,12 +863,11 @@ class _PlayerPageState extends State<PlayerPage> {
 
   /// Menú "más opciones" (solo en modo compacto).
   Widget _moreMenu() {
-    return StreamBuilder<Track>(
-      stream: p.stream.track,
-      initialData: p.state.track,
+    return ListenableBuilder(
+      listenable: app,
       builder: (_, __) {
         final fs = app.fullscreen;
-        final rate = p.state.rate;
+        final rate = app.isVlcEngine ? app.vlcController.value.playbackSpeed : p.state.rate;
         final audio = app.audioEntries();
         final subs = app.subtitleEntries();
         Widget check(bool v) => v
@@ -1016,9 +1015,8 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Widget _tracksMenu({required bool subtitle}) {
-    return StreamBuilder<Track>(
-      stream: p.stream.track,
-      initialData: p.state.track,
+    return ListenableBuilder(
+      listenable: app,
       builder: (_, __) {
         final entries =
             subtitle ? app.subtitleEntries() : app.audioEntries();
