@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
+import 'package:vlc_player/vlc_player.dart';
 
 import 'pages/settings_page.dart' show showUpdateDialog;
 import 'updater.dart';
@@ -42,6 +43,19 @@ IconData volumeIcon(double v) => v <= 0
         : Icons.volume_up_rounded;
 
 enum XlcRepeat { none, all, one }
+
+enum PlaybackEngine { vlc, mpv }
+
+extension PlaybackEngineLabel on PlaybackEngine {
+  String get label => switch (this) {
+    PlaybackEngine.vlc => 'VLC (libVLC)',
+    PlaybackEngine.mpv => 'MPV (libmpv)',
+  };
+  String get description => switch (this) {
+    PlaybackEngine.vlc => 'Motor predeterminado con amplia compatibilidad multimedia.',
+    PlaybackEngine.mpv => 'Motor alternativo actual basado en media_kit.',
+  };
+}
 
 enum PlaybackProfile { batterySaver, balanced, performance }
 
@@ -108,9 +122,12 @@ class AppState extends ChangeNotifier {
     };
     recents = List.of(_prefs.getStringList('recents') ?? const []);
     performanceProfile = PlaybackProfile.values[(_prefs.getInt('performanceProfile') ?? PlaybackProfile.balanced.index).clamp(0, PlaybackProfile.values.length - 1).toInt()];
+    playbackEngine = PlaybackEngine.values[(_prefs.getInt('playbackEngine') ?? PlaybackEngine.vlc.index).clamp(0, PlaybackEngine.values.length - 1).toInt()];
     final cacheSize = switch (performanceProfile) { PlaybackProfile.batterySaver => 16 * 1024 * 1024, PlaybackProfile.balanced => 32 * 1024 * 1024, PlaybackProfile.performance => 64 * 1024 * 1024 };
     player = Player(configuration: PlayerConfiguration(pitch: true, bufferSize: cacheSize));
     controller = VideoController(player);
+    vlcController = VlcPlayerController(eventThrottleInterval: const Duration(milliseconds: 200));
+    vlcController.addListener(_onVlcChanged);
     player.setVolume(_prefs.getDouble('volume') ?? 100);
     player.setPitch(audioPitch);
     _subs.addAll([
@@ -137,6 +154,13 @@ class AppState extends ChangeNotifier {
   final SharedPreferences _prefs;
   late final Player player;
   late final VideoController controller;
+  late final VlcPlayerController vlcController;
+  late PlaybackEngine playbackEngine;
+  bool get isVlcEngine => playbackEngine == PlaybackEngine.vlc;
+  final List<VlcTrackDescription> _vlcAudioTracks = [];
+  final List<VlcTrackDescription> _vlcSubtitleTracks = [];
+  bool _loadingVlcTracks = false;
+  String? _vlcTrackPath;
   final _subs = <StreamSubscription>[];
 
   final messengerKey = GlobalKey<ScaffoldMessengerState>();
@@ -209,6 +233,82 @@ class AppState extends ChangeNotifier {
       ? systemAccent!
       : kPalette[paletteIndex].$2;
   bool get hasMedia => currentPath != null;
+
+  void _onVlcChanged() {
+    final value = vlcController.value;
+    playing = value.isPlaying;
+    if (!playing) {
+      _lastPositionSaveBucket = -1;
+      _savePlaybackPosition(value.position);
+    }
+    final sources = vlcController.playlist;
+    if (sources.isNotEmpty) {
+      playlist = sources.map((source) => source.uri.scheme == 'file' ? source.uri.toFilePath() : source.uri.toString()).toList();
+      index = vlcController.playlistIndex.clamp(0, playlist.length - 1).toInt();
+      currentPath = playlist[index];
+      windowManager.setTitle('${fileNameOf(currentPath!)} - XLC M3 Player');
+      if (value.isReady && _vlcTrackPath != currentPath) _refreshVlcTracks();
+    }
+    notifyListeners();
+  }
+
+  Future<void> _refreshVlcTracks() async {
+    if (_loadingVlcTracks || !vlcController.isAttached) return;
+    _loadingVlcTracks = true;
+    _vlcTrackPath = currentPath;
+    try {
+      final audio = await vlcController.getAudioTracks();
+      final subtitles = await vlcController.getSubtitleTracks();
+      _vlcAudioTracks..clear()..addAll(audio);
+      _vlcSubtitleTracks..clear()..addAll(subtitles);
+      notifyListeners();
+    } catch (_) {
+      // Algunos formatos no publican metadatos de pistas.
+    } finally {
+      _loadingVlcTracks = false;
+    }
+  }
+
+  Future<void> setPlaybackEngine(PlaybackEngine value) async {
+    if (playbackEngine == value) return;
+    final path = currentPath;
+    final wasPlaying = playing;
+    final position = isVlcEngine ? vlcController.value.position : player.state.position;
+    playbackEngine = value;
+    await _prefs.setInt('playbackEngine', value.index);
+    if (path != null && playlist.isNotEmpty) {
+      isOpening = true;
+      notifyListeners();
+      try {
+        if (value == PlaybackEngine.vlc) {
+          await player.pause();
+          await vlcController.setPlaylist(
+            playlist.map((path) => VlcMediaSource(uri: Uri.file(path))).toList(),
+            initialIndex: index, autoPlay: wasPlaying, autoAdvance: true,
+            loopMode: switch (repeat) {
+              XlcRepeat.none => VlcPlaylistLoopMode.none,
+              XlcRepeat.all => VlcPlaylistLoopMode.loopAll,
+              XlcRepeat.one => VlcPlaylistLoopMode.loopOne,
+            },
+          );
+          if (position > Duration.zero) await vlcController.seekTo(position);
+        } else {
+          await vlcController.pause();
+          await player.open(Playlist(playlist.map((path) => Media(path)).toList(), index: index), play: wasPlaying);
+          if (position > Duration.zero) await player.seek(position);
+        }
+        toast('Motor cambiado a ${value.label}');
+      } catch (error) {
+        toast('No se pudo cambiar el motor: $error');
+      } finally {
+        isOpening = false;
+        notifyListeners();
+      }
+    } else {
+      notifyListeners();
+      toast('Motor predeterminado: ${value.label}');
+    }
+  }
 
   // ───────────────────────── Utilidades de interfaz ─────────────────────────
 
@@ -358,8 +458,14 @@ class AppState extends ChangeNotifier {
     if (shouldAppend) {
       try {
         await _enqueuePlayerOperation(() async {
-          for (final path in validPaths) {
-            await player.add(Media(path));
+          if (isVlcEngine) {
+            for (final path in validPaths) {
+              await vlcController.addToPlaylist(VlcMediaSource(uri: Uri.file(path)));
+            }
+          } else {
+            for (final path in validPaths) {
+              await player.add(Media(path));
+            }
           }
         });
         toast(validPaths.length == 1
@@ -388,8 +494,14 @@ class AppState extends ChangeNotifier {
           await _prefs.setInt('savedPlaylistIndex', index);
         }
         if (requestId != _openRequestId) return;
-        await player.open(
-            Playlist(validPaths.map((path) => Media(path)).toList()));
+        if (isVlcEngine) {
+          await vlcController.setPlaylist(
+            validPaths.map((path) => VlcMediaSource(uri: Uri.file(path))).toList(),
+            autoPlay: true, autoAdvance: true,
+          );
+        } else {
+          await player.open(Playlist(validPaths.map((path) => Media(path)).toList()));
+        }
       });
     } catch (error) {
       if (requestId == _openRequestId) {
@@ -408,7 +520,10 @@ class AppState extends ChangeNotifier {
 
   Future<void> _playIndexNow(int i) async {
     if (i < 0 || i >= playlist.length) return;
-    if (_stopped || player.state.playlist.medias.isEmpty) {
+    if (isVlcEngine) {
+      _stopped = false;
+      await vlcController.jumpTo(i);
+    } else if (_stopped || player.state.playlist.medias.isEmpty) {
       _stopped = false;
       await player.open(Playlist(playlist.map((e) => Media(e)).toList(), index: i));
     } else {
@@ -426,13 +541,22 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await player.remove(i);
+    if (isVlcEngine) {
+      await vlcController.removeFromPlaylistAt(i);
+    } else {
+      await player.remove(i);
+    }
     if (rememberPlaylist) await _prefs.setStringList('savedPlaylist', playlist);
   });
 
   Future<void> clearPlaylist() => _enqueuePlayerOperation(() async {
     _stopped = true;
-    await player.stop();
+    if (isVlcEngine) {
+      await vlcController.stop();
+      await vlcController.clearPlaylist();
+    } else {
+      await player.stop();
+    }
     playlist = [];
     index = 0;
     currentPath = null;
@@ -467,15 +591,19 @@ class AppState extends ChangeNotifier {
       }
       return;
     }
-    final was = player.state.playing;
-    await player.playOrPause();
+    final was = playing;
+    if (isVlcEngine) {
+      if (was) { await vlcController.pause(); } else { await vlcController.play(); }
+    } else {
+      await player.playOrPause();
+    }
     showBump(was ? Icons.pause_rounded : Icons.play_arrow_rounded);
   }
 
   Future<void> stop() => _enqueuePlayerOperation(() async {
     if (currentPath == null) return;
     _stopped = true;
-    await player.stop();
+    if (isVlcEngine) { await vlcController.stop(); } else { await player.stop(); }
     currentPath = null;
     await _prefs.remove('lastPlaybackPath');
     await _prefs.remove('lastPositionMs');
@@ -487,28 +615,29 @@ class AppState extends ChangeNotifier {
   Future<void> next() => _enqueuePlayerOperation(() async {
     if (playlist.isEmpty) return;
     if (currentPath == null) { await _playIndexNow(index); return; }
-    await player.next();
+    if (isVlcEngine) { await vlcController.next(); } else { await player.next(); }
     showOsd(Icons.skip_next_rounded, 'Siguiente');
   });
 
   Future<void> previous() => _enqueuePlayerOperation(() async {
     if (playlist.isEmpty) return;
     if (currentPath == null) { await _playIndexNow(index); return; }
-    if (player.state.position > const Duration(seconds: 3)) {
-      await player.seek(Duration.zero);
+    final position = isVlcEngine ? vlcController.value.position : player.state.position;
+    if (position > const Duration(seconds: 3)) {
+      if (isVlcEngine) { await vlcController.seekTo(Duration.zero); } else { await player.seek(Duration.zero); }
       showOsd(Icons.skip_previous_rounded, 'Inicio');
     } else {
-      await player.previous();
+      if (isVlcEngine) { await vlcController.previous(); } else { await player.previous(); }
       showOsd(Icons.skip_previous_rounded, 'Anterior');
     }
   });
 
   void seekBy(int seconds) {
-    final max = player.state.duration;
-    var target = player.state.position + Duration(seconds: seconds);
+    final max = isVlcEngine ? vlcController.value.duration : player.state.duration;
+    var target = (isVlcEngine ? vlcController.value.position : player.state.position) + Duration(seconds: seconds);
     if (target < Duration.zero) target = Duration.zero;
     if (max > Duration.zero && target > max) target = max;
-    player.seek(target);
+    if (isVlcEngine) { vlcController.seekTo(target); } else { player.seek(target); }
     final abs = seconds.abs();
     final label = abs >= 60 ? '${abs ~/ 60} min' : '$abs s';
     showOsd(
@@ -517,23 +646,33 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  Future<void> seekTo(Duration position) async {
+    if (isVlcEngine) { await vlcController.seekTo(position); } else { await player.seek(position); }
+  }
+
   // ───────────────────────── Volumen / velocidad ─────────────────────────
 
   void setVolume(double v) {
     final value = v.clamp(0.0, 100.0).toDouble();
-    player.setVolume(value);
+    if (isVlcEngine) {
+      if (vlcController.isAttached) vlcController.setVolume(value.round());
+    } else {
+      player.setVolume(value);
+    }
     _prefs.setDouble('volume', value);
   }
 
   void volumeBy(double delta) {
-    final v = (player.state.volume + delta).clamp(0.0, 100.0).toDouble();
+    final current = isVlcEngine ? vlcController.value.volume.toDouble().clamp(0.0, 100.0) : player.state.volume;
+    final v = (current + delta).clamp(0.0, 100.0).toDouble();
     setVolume(v);
     showOsd(volumeIcon(v), '${v.round()} %', progress: v / 100);
   }
 
   void toggleMute() {
-    if (player.state.volume > 0) {
-      _lastVolume = player.state.volume;
+    final currentVolume = isVlcEngine ? vlcController.value.volume.toDouble() : player.state.volume;
+    if (currentVolume > 0) {
+      _lastVolume = currentVolume;
       setVolume(0);
       showOsd(Icons.volume_off_rounded, 'Silenciado', progress: 0);
     } else {
@@ -544,12 +683,12 @@ class AppState extends ChangeNotifier {
   }
 
   void setRate(double r) {
-    player.setRate(r);
+    if (isVlcEngine) { vlcController.setPlaybackSpeed(r); } else { player.setRate(r); }
     showOsd(Icons.speed_rounded, 'Velocidad ${speedLabel(r)}');
   }
 
   void rateStep(int dir) {
-    final cur = player.state.rate;
+    final cur = isVlcEngine ? vlcController.value.playbackSpeed : player.state.rate;
     var i = 0;
     for (var k = 0; k < kSpeeds.length; k++) {
       if ((kSpeeds[k] - cur).abs() < (kSpeeds[i] - cur).abs()) i = k;
@@ -562,11 +701,23 @@ class AppState extends ChangeNotifier {
 
   Future<void> cycleRepeat() async {
     repeat = XlcRepeat.values[(repeat.index + 1) % XlcRepeat.values.length];
-    await player.setPlaylistMode(switch (repeat) {
-      XlcRepeat.none => PlaylistMode.none,
-      XlcRepeat.all => PlaylistMode.loop,
-      XlcRepeat.one => PlaylistMode.single,
-    });
+    if (isVlcEngine) {
+      await vlcController.setPlaylist(
+        playlist.map((path) => VlcMediaSource(uri: Uri.file(path))).toList(),
+        initialIndex: index, autoPlay: playing, autoAdvance: true,
+        loopMode: switch (repeat) {
+          XlcRepeat.none => VlcPlaylistLoopMode.none,
+          XlcRepeat.all => VlcPlaylistLoopMode.loopAll,
+          XlcRepeat.one => VlcPlaylistLoopMode.loopOne,
+        },
+      );
+    } else {
+      await player.setPlaylistMode(switch (repeat) {
+        XlcRepeat.none => PlaylistMode.none,
+        XlcRepeat.all => PlaylistMode.loop,
+        XlcRepeat.one => PlaylistMode.single,
+      });
+    }
     showOsd(
       repeat == XlcRepeat.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
       switch (repeat) {
@@ -580,7 +731,11 @@ class AppState extends ChangeNotifier {
 
   Future<void> toggleShuffle() async {
     shuffle = !shuffle;
-    await player.setShuffle(shuffle);
+    if (isVlcEngine) {
+      if (shuffle) await vlcController.shufflePlaylist();
+    } else {
+      await player.setShuffle(shuffle);
+    }
     showOsd(Icons.shuffle_rounded, shuffle ? 'Aleatorio: activado' : 'Aleatorio: desactivado');
     notifyListeners();
   }
@@ -665,13 +820,21 @@ class AppState extends ChangeNotifier {
     final lastPosition = _prefs.getInt('lastPositionMs') ?? 0;
     try {
       _stopped = false;
-      await player.open(
-        Playlist(valid.map((path) => Media(path)).toList(), index: savedIndex),
-        play: false,
-      );
+      if (isVlcEngine) {
+        await vlcController.setPlaylist(
+          valid.map((path) => VlcMediaSource(uri: Uri.file(path))).toList(),
+          initialIndex: savedIndex, autoPlay: false, autoAdvance: true,
+        );
+      } else {
+        await player.open(
+          Playlist(valid.map((path) => Media(path)).toList(), index: savedIndex),
+          play: false,
+        );
+      }
       if (resumePlayback) {
         if (lastPath == valid[savedIndex] && lastPosition > 0) {
-          await player.seek(Duration(milliseconds: lastPosition));
+          if (isVlcEngine) { await vlcController.seekTo(Duration(milliseconds: lastPosition)); }
+          else { await player.seek(Duration(milliseconds: lastPosition)); }
         }
       }
       toast('Lista de reproducción restaurada');
@@ -734,7 +897,7 @@ class AppState extends ChangeNotifier {
   void setAudioPitch(double value) {
     audioPitch = value.clamp(0.5, 2.0).toDouble();
     _prefs.setDouble('audioPitch', audioPitch);
-    player.setPitch(audioPitch);
+    if (!isVlcEngine) player.setPitch(audioPitch);
     notifyListeners();
   }
 
@@ -773,27 +936,13 @@ class AppState extends ChangeNotifier {
 
   // ───────────────────────── Pistas ─────────────────────────
 
-  List<TrackEntry> audioEntries() => [
-        for (final t in player.state.tracks.audio)
-          TrackEntry(
-            _trackLabel(t.id, t.title, t.language),
-            player.state.track.audio.id == t.id,
-            () {
-              player.setAudioTrack(t);
-            },
-          ),
-      ];
+  List<TrackEntry> audioEntries() => isVlcEngine
+      ? [for (final t in _vlcAudioTracks) TrackEntry(_trackLabel(t.id.toString(), t.name, t.language), false, () => vlcController.setAudioTrack(t.id))]
+      : [for (final t in player.state.tracks.audio) TrackEntry(_trackLabel(t.id, t.title, t.language), player.state.track.audio.id == t.id, () => player.setAudioTrack(t))];
 
-  List<TrackEntry> subtitleEntries() => [
-        for (final t in player.state.tracks.subtitle)
-          TrackEntry(
-            _trackLabel(t.id, t.title, t.language),
-            player.state.track.subtitle.id == t.id,
-            () {
-              player.setSubtitleTrack(t);
-            },
-          ),
-      ];
+  List<TrackEntry> subtitleEntries() => isVlcEngine
+      ? [for (final t in _vlcSubtitleTracks) TrackEntry(_trackLabel(t.id.toString(), t.name, t.language), false, () => vlcController.setSubtitleTrack(t.id))]
+      : [for (final t in player.state.tracks.subtitle) TrackEntry(_trackLabel(t.id, t.title, t.language), player.state.track.subtitle.id == t.id, () => player.setSubtitleTrack(t))];
 
   Future<void> pickSubtitle() async {
     final r = await FilePicker.platform.pickFiles(
@@ -802,7 +951,12 @@ class AppState extends ChangeNotifier {
     );
     final path = r?.files.single.path;
     if (path != null) {
-      await player.setSubtitleTrack(SubtitleTrack.uri(path));
+      if (isVlcEngine) {
+        await vlcController.addSubtitle(Uri.file(path));
+        await _refreshVlcTracks();
+      } else {
+        await player.setSubtitleTrack(SubtitleTrack.uri(path));
+      }
       showOsd(Icons.subtitles_rounded, 'Subtítulos cargados');
     }
   }
@@ -885,6 +1039,8 @@ class AppState extends ChangeNotifier {
     _osdTimer?.cancel();
     _bumpTimer?.cancel();
     updater.dispose();
+    vlcController.removeListener(_onVlcChanged);
+    vlcController.dispose();
     player.dispose();
     super.dispose();
   }
