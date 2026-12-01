@@ -199,11 +199,8 @@ class _PlayerPageState extends State<PlayerPage> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               const ExpressiveLoadingIndicator(
+                                size: 22,
                                 color: Colors.white,
-                                constraints: BoxConstraints(
-                                  minWidth: 22, minHeight: 22,
-                                  maxWidth: 22, maxHeight: 22,
-                                ),
                               ),
                               const SizedBox(width: 14),
                               Text(
@@ -613,12 +610,9 @@ class _PlayerPageState extends State<PlayerPage> {
                         shape: BoxShape.circle,
                       ),
                       child: ExpressiveLoadingIndicator(
-                color: cs.primary,
-                constraints: const BoxConstraints(
-                  minWidth: 34, minHeight: 34,
-                  maxWidth: 34, maxHeight: 34,
-                ),
-              ),
+                        size: 34,
+                        color: cs.primary,
+                      ),
                     ),
                   ),
                 ),
