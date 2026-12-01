@@ -293,7 +293,14 @@ class SettingsPage extends StatelessWidget {
                     Builder(builder: (context) {
                       final state = app.player.state;
                       final resolution = state.width != null && state.height != null ? state.width.toString() + ' × ' + state.height.toString() : 'Sin vídeo activo';
-                      return Text('Resolución: ' + resolution + '\nBúfer: ' + state.buffer.inSeconds.toString() + 's\nAudio: ' + (state.audioParams.sampleRate?.toString() ?? '—') + ' Hz · ' + (state.audioParams.channels ?? '—') + ' canales\nBitrate de audio: ' + (state.audioBitrate?.toStringAsFixed(0) ?? '—') + ' kb/s', style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant));
+                      return StreamBuilder<Duration>(
+                        stream: app.player.stream.buffer,
+                        initialData: state.buffer,
+                        builder: (context, snapshot) {
+                          final buffer = snapshot.data ?? Duration.zero;
+                          return Text('Resolución: ' + resolution + '\nBúfer: ' + buffer.inSeconds.toString() + 's\nAudio: ' + (state.audioParams.sampleRate?.toString() ?? '—') + ' Hz · ' + (state.audioParams.channels ?? '—') + ' canales\nBitrate de audio: ' + (state.audioBitrate?.toStringAsFixed(0) ?? '—') + ' kb/s', style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant));
+                        },
+                      );
                     }),
                   ],
                 ),
