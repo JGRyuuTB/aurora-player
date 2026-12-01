@@ -139,17 +139,20 @@ class _LibraryPageState extends State<LibraryPage> {
     }
 
     final result = <_LibraryGroup>[];
-    for (final entry in grouped.entries) {
-      entry.value.sort((a, b) => _basename(a).toLowerCase().compareTo(_basename(b).toLowerCase()));
-      final manual = _covers[entry.key];
-      final manualExists = manual != null && await File(manual).exists();
-      final cover = manualExists ? manual : await _findAutomaticCover(entry.key);
-      result.add(_LibraryGroup(
-        path: entry.key,
-        title: _basename(entry.key),
-        files: List.unmodifiable(entry.value),
-        cover: cover,
-      ));
+    final entries = grouped.entries.toList();
+    // Resolver carátulas en lotes pequeños para no lanzar cientos de
+    // operaciones de disco simultáneas en bibliotecas grandes.
+    for (var offset = 0; offset < entries.length; offset += 8) {
+      final batch = entries.skip(offset).take(8).toList();
+      final resolved = await Future.wait(batch.map((entry) async {
+        entry.value.sort((a, b) => _basename(a).toLowerCase().compareTo(_basename(b).toLowerCase()));
+        final manual = _covers[entry.key];
+        final manualExists = manual != null && await File(manual).exists();
+        final cover = manualExists ? manual : await _findAutomaticCover(entry.key);
+        return _LibraryGroup(path: entry.key, title: _basename(entry.key), files: List.unmodifiable(entry.value), cover: cover);
+      }));
+      result.addAll(resolved);
+      if (!mounted || generation != _scanGeneration) return;
     }
     result.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     if (!mounted || generation != _scanGeneration) return;

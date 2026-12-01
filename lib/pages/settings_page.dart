@@ -271,6 +271,40 @@ class SettingsPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text('Rendimiento y consumo', style: tt.titleMedium),
+                    const SizedBox(height: 6),
+                    Text('Elige cómo administrar la caché y las animaciones. La calidad y los fotogramas del vídeo se mantienen.', style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                    const SizedBox(height: 12),
+                    SegmentedButton<PlaybackProfile>(
+                      showSelectedIcon: true,
+                      segments: const [
+                        ButtonSegment(value: PlaybackProfile.batterySaver, icon: Icon(Icons.battery_saver_rounded), label: Text('Ahorro')),
+                        ButtonSegment(value: PlaybackProfile.balanced, icon: Icon(Icons.balance_rounded), label: Text('Equilibrado')),
+                        ButtonSegment(value: PlaybackProfile.performance, icon: Icon(Icons.speed_rounded), label: Text('Rendimiento')),
+                      ],
+                      selected: {app.performanceProfile},
+                      onSelectionChanged: (values) => app.setPerformanceProfile(values.first),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(app.performanceProfile.description, style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                    const SizedBox(height: 8),
+                    Text('Diagnóstico de reproducción', style: tt.titleSmall),
+                    const SizedBox(height: 6),
+                    Builder(builder: (context) {
+                      final state = app.player.state;
+                      final resolution = state.width != null && state.height != null ? state.width.toString() + ' × ' + state.height.toString() : 'Sin vídeo activo';
+                      return Text('Resolución: ' + resolution + '\nBúfer: ' + state.buffer.inSeconds.toString() + 's\nAudio: ' + (state.audioParams.sampleRate?.toString() ?? '—') + ' Hz · ' + (state.audioParams.channels ?? '—') + ' canales\nBitrate de audio: ' + (state.audioBitrate?.toStringAsFixed(0) ?? '—') + ' kb/s', style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant));
+                    }),
+                  ],
+                ),
+              ),
+            ),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text('Video', style: tt.titleMedium),
                     const SizedBox(height: 12),
                     SegmentedButton<BoxFit>(

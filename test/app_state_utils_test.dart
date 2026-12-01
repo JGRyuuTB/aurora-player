@@ -27,4 +27,13 @@ void main() {
       expect(kMediaExtensions, contains('flac'));
     });
   });
+
+  group('Perfiles de reproducción', () {
+    test('ofrece nombres y descripciones para los tres perfiles', () {
+      expect(PlaybackProfile.batterySaver.label, 'Ahorro');
+      expect(PlaybackProfile.balanced.label, 'Equilibrado');
+      expect(PlaybackProfile.performance.label, 'Rendimiento');
+      expect(PlaybackProfile.batterySaver.description, contains('FPS'));
+    });
+  });
 }

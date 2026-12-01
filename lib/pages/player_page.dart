@@ -98,10 +98,10 @@ class _PlayerPageState extends State<PlayerPage> {
           final floating = fs || app.floatingBar;
 
           final stage = AnimatedContainer(
-            duration: fs ? Duration.zero : const Duration(milliseconds: 180),
+            duration: (fs || app.reduceMotion) ? Duration.zero : const Duration(milliseconds: 180),
             color: hasVideo ? Colors.black : cs.surfaceContainerLow,
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
+              duration: app.reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
               child: hasVideo
@@ -166,11 +166,11 @@ class _PlayerPageState extends State<PlayerPage> {
                     ignoring: !showOverlay,
                     child: AnimatedSlide(
                       offset: showOverlay ? Offset.zero : const Offset(0, 0.3),
-                      duration: const Duration(milliseconds: 300),
+                      duration: app.reduceMotion ? Duration.zero : const Duration(milliseconds: 300),
                       curve: Curves.easeOutCubic,
                       child: AnimatedOpacity(
                         opacity: showOverlay ? 1 : 0,
-                        duration: const Duration(milliseconds: 250),
+                        duration: app.reduceMotion ? Duration.zero : const Duration(milliseconds: 250),
                         child: MouseRegion(
                           onEnter: (_) => _barHover = true,
                           onExit: (_) {

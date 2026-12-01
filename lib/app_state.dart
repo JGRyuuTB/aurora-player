@@ -43,6 +43,13 @@ IconData volumeIcon(double v) => v <= 0
 
 enum XlcRepeat { none, all, one }
 
+enum PlaybackProfile { batterySaver, balanced, performance }
+
+extension PlaybackProfileLabel on PlaybackProfile {
+  String get label => switch (this) { PlaybackProfile.batterySaver => 'Ahorro', PlaybackProfile.balanced => 'Equilibrado', PlaybackProfile.performance => 'Rendimiento' };
+  String get description => switch (this) { PlaybackProfile.batterySaver => 'Caché reducida y menos animaciones. No limita la calidad ni los FPS del vídeo.', PlaybackProfile.balanced => 'Configuración equilibrada para el uso diario.', PlaybackProfile.performance => 'Mayor caché para equipos con memoria disponible.' };
+}
+
 /// Mensaje en pantalla (OSD) estilo VLC.
 class Osd {
   const Osd(this.id, this.icon, this.text, [this.progress]);
@@ -100,7 +107,9 @@ class AppState extends ChangeNotifier {
       _ => BoxFit.cover,
     };
     recents = List.of(_prefs.getStringList('recents') ?? const []);
-    player = Player(configuration: const PlayerConfiguration(pitch: true));
+    performanceProfile = PlaybackProfile.values[(_prefs.getInt('performanceProfile') ?? PlaybackProfile.balanced.index).clamp(0, PlaybackProfile.values.length - 1).toInt()];
+    final cacheSize = switch (performanceProfile) { PlaybackProfile.batterySaver => 16 * 1024 * 1024, PlaybackProfile.balanced => 32 * 1024 * 1024, PlaybackProfile.performance => 64 * 1024 * 1024 };
+    player = Player(configuration: PlayerConfiguration(pitch: true, bufferSize: cacheSize));
     controller = VideoController(player);
     player.setVolume(_prefs.getDouble('volume') ?? 100);
     player.setPitch(audioPitch);
@@ -108,10 +117,13 @@ class AppState extends ChangeNotifier {
       player.stream.playlist.listen(_onPlaylist),
       player.stream.playing.listen((v) {
         playing = v;
+        if (!v) { _lastPositionSaveBucket = -1; _savePlaybackPosition(player.state.position); }
         notifyListeners();
       }),
       player.stream.tracks.listen((_) => notifyListeners()),
       player.stream.track.listen((_) => notifyListeners()),
+      player.stream.videoParams.listen((_) => notifyListeners()),
+      player.stream.buffer.listen((_) => notifyListeners()),
       player.stream.rate.listen((_) => notifyListeners()),
       player.stream.pitch.listen((_) => notifyListeners()),
       player.stream.position.listen(_savePlaybackPosition),
@@ -133,6 +145,8 @@ class AppState extends ChangeNotifier {
   /// Color de acento de Windows (leído antes del primer frame).
   final Color? systemAccent;
   late bool autoUpdate;
+  late PlaybackProfile performanceProfile;
+  bool get reduceMotion => performanceProfile == PlaybackProfile.batterySaver;
   late bool recursiveFolderScan;
   late bool rememberPlaylist;
   late bool resumePlayback;
@@ -391,30 +405,31 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> playIndex(int i) async {
+  Future<void> _playIndexNow(int i) async {
     if (i < 0 || i >= playlist.length) return;
     if (_stopped || player.state.playlist.medias.isEmpty) {
       _stopped = false;
-      await player.open(
-          Playlist(playlist.map((e) => Media(e)).toList(), index: i));
+      await player.open(Playlist(playlist.map((e) => Media(e)).toList(), index: i));
     } else {
       await player.jump(i);
     }
   }
 
-  Future<void> removeFromPlaylist(int i) async {
+  Future<void> playIndex(int i) => _enqueuePlayerOperation(() => _playIndexNow(i));
+
+  Future<void> removeFromPlaylist(int i) => _enqueuePlayerOperation(() async {
     if (i < 0 || i >= playlist.length) return;
     if (_stopped) {
       playlist.removeAt(i);
-      if (rememberPlaylist) _prefs.setStringList('savedPlaylist', playlist);
+      if (rememberPlaylist) await _prefs.setStringList('savedPlaylist', playlist);
       notifyListeners();
       return;
     }
     await player.remove(i);
     if (rememberPlaylist) await _prefs.setStringList('savedPlaylist', playlist);
-  }
+  });
 
-  Future<void> clearPlaylist() async {
+  Future<void> clearPlaylist() => _enqueuePlayerOperation(() async {
     _stopped = true;
     await player.stop();
     playlist = [];
@@ -426,7 +441,7 @@ class AppState extends ChangeNotifier {
     await _prefs.remove('lastPlaybackPath');
     await _prefs.remove('lastPositionMs');
     notifyListeners();
-  }
+  });
 
   Future<void> removeRecent(String path) async {
     recents.remove(path);
@@ -456,7 +471,7 @@ class AppState extends ChangeNotifier {
     showBump(was ? Icons.pause_rounded : Icons.play_arrow_rounded);
   }
 
-  Future<void> stop() async {
+  Future<void> stop() => _enqueuePlayerOperation(() async {
     if (currentPath == null) return;
     _stopped = true;
     await player.stop();
@@ -466,19 +481,18 @@ class AppState extends ChangeNotifier {
     windowManager.setTitle('XLC M3 Player');
     showOsd(Icons.stop_rounded, 'Detenido');
     notifyListeners();
-  }
+  });
 
-  Future<void> next() async {
+  Future<void> next() => _enqueuePlayerOperation(() async {
     if (playlist.isEmpty) return;
-    if (currentPath == null) return playIndex(index);
+    if (currentPath == null) { await _playIndexNow(index); return; }
     await player.next();
     showOsd(Icons.skip_next_rounded, 'Siguiente');
-  }
+  });
 
-  Future<void> previous() async {
+  Future<void> previous() => _enqueuePlayerOperation(() async {
     if (playlist.isEmpty) return;
-    if (currentPath == null) return playIndex(index);
-    // Como VLC: si ya avanzó unos segundos, vuelve al inicio del elemento.
+    if (currentPath == null) { await _playIndexNow(index); return; }
     if (player.state.position > const Duration(seconds: 3)) {
       await player.seek(Duration.zero);
       showOsd(Icons.skip_previous_rounded, 'Inicio');
@@ -486,7 +500,7 @@ class AppState extends ChangeNotifier {
       await player.previous();
       showOsd(Icons.skip_previous_rounded, 'Anterior');
     }
-  }
+  });
 
   void seekBy(int seconds) {
     final max = player.state.duration;
@@ -583,6 +597,14 @@ class AppState extends ChangeNotifier {
 
   Future<void> toggleFullscreen() => setFullscreen(!fullscreen);
 
+  void setPerformanceProfile(PlaybackProfile value) {
+    if (performanceProfile == value) return;
+    performanceProfile = value;
+    _prefs.setInt('performanceProfile', value.index);
+    toast('Perfil ' + value.label.toLowerCase() + ' guardado. La caché se aplicará al reiniciar.');
+    notifyListeners();
+  }
+
   void setLibraryEnabled(bool v) {
     libraryEnabled = v;
     _prefs.setBool('libraryEnabled', v);
@@ -659,7 +681,7 @@ class AppState extends ChangeNotifier {
 
   void _savePlaybackPosition(Duration position) {
     if (!resumePlayback || currentPath == null || position.isNegative) return;
-    final bucket = position.inSeconds ~/ 5;
+    final bucket = position.inSeconds ~/ 15;
     if (bucket == _lastPositionSaveBucket) return;
     _lastPositionSaveBucket = bucket;
     _prefs.setString('lastPlaybackPath', currentPath!);

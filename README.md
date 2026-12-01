@@ -1,6 +1,6 @@
 # XLC M3 Player
 
-**Versión 1.9.0** · Reproductor multimedia para Windows.
+**Versión 1.10.0** · Reproductor multimedia para Windows.
 
 Reproductor de video para Windows hecho con **Flutter + Material Design 3**
 y motor de reproducción **libmpv** (vía `media_kit`): MP4, MKV, AVI, WEBM, MOV, FLV y más, con aceleración por hardware.
@@ -13,8 +13,11 @@ y motor de reproducción **libmpv** (vía `media_kit`): MP4, MKV, AVI, WEBM, MOV
 - Lista de reproducción (agregar archivos/carpetas, quitar, vaciar), recientes, repetir (no/lista/uno), aleatorio, anterior/detener/siguiente
 - Barra de controles **flotante y translúcida sobre el video** (se oculta sola; configurable en Ajustes) o barra fija inferior; el video rellena la ventana sin franjas negras
 - Pistas de audio y subtítulos, cargar subtítulos externos, personalización de tamaño/color/fondo de subtítulos, velocidad, ajuste del video, siempre visible, interfaz mínima y pantalla completa con controles flotantes
-- Exploración recursiva opcional de carpetas y restauración de la lista de reproducción al iniciar
-- Reanudación opcional de la última posición (se guarda aproximadamente cada cinco segundos)
+- Exploración recursiva opcional de carpetas, carátulas resueltas por lotes limitados y restauración de la lista al iniciar
+- Perfiles de caché: ahorro (16 MB), equilibrado (32 MB) y rendimiento (64 MB); ahorro reduce animaciones sin limitar FPS ni calidad
+- Diagnóstico de reproducción con resolución, búfer y parámetros de audio
+- Operaciones de transporte serializadas para evitar conflictos al cambiar, quitar o detener elementos rápidamente
+- Reanudación opcional de la última posición (se guarda aproximadamente cada quince segundos y al pausar)
 - Actualizador con comprobación de tamaño y SHA-256 del instalador publicado en GitHub; bloquea la instalación si no puede verificar el hash
 - Color dinámico (acento de Windows) o paleta propia; tema claro/oscuro/sistema
 - Arrastrar y soltar (varios archivos), "Abrir con…", rueda del mouse para el volumen
