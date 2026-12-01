@@ -35,6 +35,7 @@ class _LibraryPageState extends State<LibraryPage> {
   List<_LibraryGroup> _groups = [];
   bool _loading = true;
   String? _error;
+  int _scanGeneration = 0;
 
   @override
   void initState() {
@@ -91,7 +92,7 @@ class _LibraryPageState extends State<LibraryPage> {
     return dot >= 0 && kMediaExtensions.contains(path.substring(dot + 1).toLowerCase());
   }
 
-  String? _findAutomaticCover(String folder) {
+  Future<String?> _findAutomaticCover(String folder) async {
     const names = [
       'poster.jpg', 'poster.jpeg', 'poster.png', 'poster.webp',
       'cover.jpg', 'cover.jpeg', 'cover.png', 'cover.webp',
@@ -99,13 +100,14 @@ class _LibraryPageState extends State<LibraryPage> {
     ];
     for (final name in names) {
       final file = File('$folder${Platform.pathSeparator}$name');
-      if (file.existsSync()) return file.path;
+      if (await file.exists()) return file.path;
     }
     return null;
   }
 
   Future<void> _scan() async {
     if (!mounted) return;
+    final generation = ++_scanGeneration;
     setState(() {
       _loading = true;
       _error = null;
@@ -140,9 +142,8 @@ class _LibraryPageState extends State<LibraryPage> {
     for (final entry in grouped.entries) {
       entry.value.sort((a, b) => _basename(a).toLowerCase().compareTo(_basename(b).toLowerCase()));
       final manual = _covers[entry.key];
-      final cover = manual != null && File(manual).existsSync()
-          ? manual
-          : _findAutomaticCover(entry.key);
+      final manualExists = manual != null && await File(manual).exists();
+      final cover = manualExists ? manual : await _findAutomaticCover(entry.key);
       result.add(_LibraryGroup(
         path: entry.key,
         title: _basename(entry.key),
@@ -151,7 +152,7 @@ class _LibraryPageState extends State<LibraryPage> {
       ));
     }
     result.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-    if (!mounted) return;
+    if (!mounted || generation != _scanGeneration) return;
     setState(() {
       _groups = result;
       _loading = false;

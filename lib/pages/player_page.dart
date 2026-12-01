@@ -101,7 +101,9 @@ class _PlayerPageState extends State<PlayerPage> {
             duration: fs ? Duration.zero : const Duration(milliseconds: 180),
             color: hasVideo ? Colors.black : cs.surfaceContainerLow,
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 120),
+              duration: const Duration(milliseconds: 180),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
               child: hasVideo
                   ? KeyedSubtree(
                       key: const ValueKey('video'), child: _video(context))
@@ -119,6 +121,42 @@ class _PlayerPageState extends State<PlayerPage> {
             fit: StackFit.expand,
             children: [
               stage,
+              if (app.isOpening)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Center(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.58),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 22, vertical: 16),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.4,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Text(
+                                'Abriendo archivo…',
+                                style: Theme.of(context).textTheme.labelLarge
+                                    ?.copyWith(color: Colors.white),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               if (floating)
                 Positioned(
                   left: fs ? (_compact ? 16 : 24) : (_compact ? 10 : 16),

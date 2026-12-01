@@ -1,0 +1,30 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:xlc_m3_player/app_state.dart';
+
+void main() {
+  group('Utilidades de AppState', () {
+    test('extrae el nombre de archivo en rutas Windows y Unix', () {
+      expect(fileNameOf(r'C:\\Videos\\pelicula.mkv'), 'pelicula.mkv');
+      expect(fileNameOf('/home/user/video.mp4'), 'video.mp4');
+    });
+
+    test('formatea velocidades enteras y decimales', () {
+      expect(speedLabel(1.0), '1x');
+      expect(speedLabel(1.25), '1.25x');
+      expect(speedLabel(0.5), '0.5x');
+    });
+
+    test('elige el icono de volumen correcto', () {
+      expect(volumeIcon(0), Icons.volume_off_rounded);
+      expect(volumeIcon(20), Icons.volume_down_rounded);
+      expect(volumeIcon(80), Icons.volume_up_rounded);
+    });
+
+    test('declara extensiones multimedia conocidas', () {
+      expect(kMediaExtensions, contains('mkv'));
+      expect(kMediaExtensions, contains('mp4'));
+      expect(kMediaExtensions, contains('flac'));
+    });
+  });
+}

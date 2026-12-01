@@ -152,7 +152,10 @@ class AppState extends ChangeNotifier {
   int index = 0;
   String? currentPath;
   bool playing = false;
+  bool isOpening = false;
   bool _stopped = false;
+  int _openRequestId = 0;
+  Future<void> _playerQueue = Future<void>.value();
 
   // Interfaz
   bool showPlaylist = false;
@@ -301,30 +304,91 @@ class AppState extends ChangeNotifier {
 
   Future<void> openFile(String path) => openFiles([path]);
 
+  Future<void> _enqueuePlayerOperation(Future<void> Function() action) async {
+    final previous = _playerQueue;
+    final completed = Completer<void>();
+    _playerQueue = completed.future;
+    try {
+      try {
+        await previous;
+      } catch (_) {
+        // Un error previo no debe bloquear la cola multimedia.
+      }
+      await action();
+    } finally {
+      completed.complete();
+    }
+  }
+
   Future<void> openFiles(List<String> paths, {bool append = false}) async {
     if (paths.isEmpty) return;
-    _addRecents(paths);
-    if (append && playlist.isNotEmpty && !_stopped) {
-      for (final p in paths) {
-        await player.add(Media(p));
+    final shouldAppend = append && playlist.isNotEmpty && !_stopped;
+    final requestId = shouldAppend ? _openRequestId : ++_openRequestId;
+
+    final existence = await Future.wait(paths.map((path) => File(path).exists()));
+    if (!shouldAppend && requestId != _openRequestId) return;
+    final validPaths = <String>[
+      for (var i = 0; i < paths.length; i++)
+        if (existence[i]) paths[i],
+    ];
+    if (validPaths.isEmpty) {
+      toast('No se encontraron archivos válidos para reproducir');
+      return;
+    }
+    if (validPaths.length != paths.length) {
+      toast('Se omitieron ${paths.length - validPaths.length} archivos que ya no existen');
+    }
+
+    _addRecents(validPaths);
+    if (shouldAppend) {
+      try {
+        await _enqueuePlayerOperation(() async {
+          for (final path in validPaths) {
+            await player.add(Media(path));
+          }
+        });
+        toast(validPaths.length == 1
+            ? 'Agregado a la lista'
+            : '${validPaths.length} elementos agregados a la lista');
+      } catch (error) {
+        toast('No se pudieron agregar los archivos: $error');
       }
-      toast(paths.length == 1
-          ? 'Agregado a la lista'
-          : '${paths.length} elementos agregados a la lista');
       notifyListeners();
       return;
     }
+
     _stopped = false;
-    playlist = List.of(paths);
+    playlist = List.of(validPaths);
     index = 0;
-    currentPath = paths.first;
+    currentPath = validPaths.first;
+    isOpening = true;
     _lastPositionSaveBucket = -1;
+    notifyListeners();
+
     if (rememberPlaylist) {
       await _prefs.setStringList('savedPlaylist', playlist);
       await _prefs.setInt('savedPlaylistIndex', index);
     }
-    notifyListeners();
-    await player.open(Playlist(paths.map((e) => Media(e)).toList()));
+
+    try {
+      await _enqueuePlayerOperation(() async {
+        if (requestId != _openRequestId) return;
+        await player.open(
+            Playlist(validPaths.map((path) => Media(path)).toList()));
+      });
+    } catch (error) {
+      if (requestId == _openRequestId) {
+        currentPath = null;
+        isOpening = false;
+        toast('No se pudo abrir el archivo: $error');
+        notifyListeners();
+      }
+    } finally {
+      if (requestId == _openRequestId) {
+        isOpening = false;
+        notifyListeners();
+      }
+    }
   }
 
   Future<void> playIndex(int i) async {
@@ -507,9 +571,14 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> setFullscreen(bool v) async {
-    fullscreen = v;
-    await windowManager.setFullScreen(v);
-    notifyListeners();
+    if (fullscreen == v) return;
+    try {
+      await windowManager.setFullScreen(v);
+      fullscreen = v;
+      notifyListeners();
+    } catch (error) {
+      toast('No se pudo cambiar la pantalla completa: $error');
+    }
   }
 
   Future<void> toggleFullscreen() => setFullscreen(!fullscreen);
@@ -560,7 +629,12 @@ class AppState extends ChangeNotifier {
     final oldIndex = (_prefs.getInt('savedPlaylistIndex') ?? 0)
         .clamp(0, saved.length - 1).toInt();
     final previouslySelected = saved[oldIndex];
-    final valid = saved.where((path) => File(path).existsSync() && _isMedia(path)).toList();
+    final checks = await Future.wait(saved.map((path) async =>
+        _isMedia(path) && await File(path).exists()));
+    final valid = <String>[
+      for (var i = 0; i < saved.length; i++)
+        if (checks[i]) saved[i],
+    ];
     if (valid.isEmpty) return;
     final selectedIndex = valid.indexOf(previouslySelected);
     final savedIndex = selectedIndex < 0 ? 0 : selectedIndex;

@@ -17,7 +17,7 @@ import 'widgets/xlc_menu_bar.dart';
 Future<Color?> _loadAccent(SharedPreferences prefs) async {
   try {
     final accent = await DynamicColorPlugin.getAccentColor()
-        .timeout(const Duration(milliseconds: 500));
+        .timeout(const Duration(milliseconds: 180));
     if (accent != null) {
       await prefs.setInt('accent', accent.value);
       return accent;
@@ -51,7 +51,6 @@ Future<void> main(List<String> args) async {
   // La ventana nativa sigue oculta hasta que Flutter ya rasterizó su primer
   // frame: no se ve ninguna ventana negra/blanca vacía al abrir.
   WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) async {
-    await Future<void>.delayed(const Duration(milliseconds: 120));
     await windowManager.show();
     await windowManager.focus();
   });
