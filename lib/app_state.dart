@@ -164,7 +164,9 @@ class AppState extends ChangeNotifier {
     final initialized = engine == PlaybackEngine.vlc
         ? isVlcInitialized
         : isMpvInitialized;
-    if (selected && initialized) return 'Activo';
+    // El motor elegido es el motor activo aunque su controlador de vídeo
+    // todavía esté terminando de inicializarse (por ejemplo, al cambiar desde VLC).
+    if (selected) return 'Activo';
     if (initialized) return 'Encendido · en espera';
     return 'Apagado';
   }
