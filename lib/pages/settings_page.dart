@@ -306,6 +306,10 @@ class SettingsPage extends StatelessWidget {
                     Text('Diagnóstico de reproducción', style: tt.titleSmall),
                     const SizedBox(height: 6),
                     Builder(builder: (context) {
+                      if (app.isVlcEngine) {
+                        final state = app.vlcController.value;
+                        return Text('Motor: VLC\\nEstado: ' + state.state.toString() + '\\nPosición: ' + state.position.inSeconds.toString() + ' s\\nDuración: ' + state.duration.inSeconds.toString() + ' s', style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant));
+                      }
                       final state = app.player.state;
                       final resolution = state.width != null && state.height != null ? state.width.toString() + ' × ' + state.height.toString() : 'Sin vídeo activo';
                       return StreamBuilder<Duration>(
