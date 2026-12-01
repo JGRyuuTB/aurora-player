@@ -173,7 +173,6 @@ class AppState extends ChangeNotifier {
   bool get isVlcEngine => playbackEngine == PlaybackEngine.vlc;
   final List<VlcTrackDescription> _vlcAudioTracks = [];
   final List<VlcTrackDescription> _vlcSubtitleTracks = [];
-  bool _loadingVlcTracks = false;
   int _vlcTrackRequestId = 0;
   bool _vlcVolumeInitialized = false;
   String? _vlcTrackPath;
@@ -311,7 +310,6 @@ class AppState extends ChangeNotifier {
     if (!vlcController.isAttached || currentPath == null) return;
     final path = currentPath!;
     final requestId = ++_vlcTrackRequestId;
-    _loadingVlcTracks = true;
     _vlcAudioTracks.clear();
     _vlcSubtitleTracks.clear();
     _vlcTrackPath = path;
@@ -328,7 +326,6 @@ class AppState extends ChangeNotifier {
       // Algunos formatos no publican metadatos de pistas.
     } finally {
       if (requestId == _vlcTrackRequestId) {
-        _loadingVlcTracks = false;
         notifyListeners();
       }
     }
@@ -358,7 +355,6 @@ class AppState extends ChangeNotifier {
       playbackEngine = value;
       isOpening = true;
       _vlcTrackRequestId++;
-      _loadingVlcTracks = false;
       _vlcTrackPath = null;
       _vlcAudioTracks.clear();
       _vlcSubtitleTracks.clear();

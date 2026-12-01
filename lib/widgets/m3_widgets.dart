@@ -318,6 +318,7 @@ class ProgressStylePreview extends StatelessWidget {
           frac: frac,
           active: c,
           track: cs.onSurfaceVariant.withValues(alpha: 0.3),
+          pad: 14,
           amplitude: style == ProgressStyle.wave ? 3.5 : 0,
         ),
       ),
@@ -493,6 +494,7 @@ class _M3SliderState extends State<M3Slider> with TickerProviderStateMixin {
                                   active: cs.primary,
                                   track: cs.onSurfaceVariant
                                       .withValues(alpha: 0.3),
+                                  pad: 14,
                                   amplitude: widget.wavy ? 3.5 * _amp.value : 0,
                                   phase: _wave.value * 2 * math.pi,
                                   dragging: _dragging,

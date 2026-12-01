@@ -68,11 +68,6 @@ Future<void> main(List<String> args) async {
 }
 
 
-const _xlcLanguageCodes = <String>[
-  'es', 'en', 'pt', 'fr', 'de', 'it', 'nl', 'ru', 'uk', 'zh', 'zh_TW',
-  'ja', 'ko', 'ar', 'hi', 'tr', 'pl', 'id', 'vi',
-];
-
 const _xlcSupportedLocales = <Locale>[
   Locale('es'), Locale('en'), Locale('pt'), Locale('fr'), Locale('de'),
   Locale('it'), Locale('nl'), Locale('ru'), Locale('uk'),
