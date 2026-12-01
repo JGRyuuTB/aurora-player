@@ -26,6 +26,12 @@ void main() {
       expect(kMediaExtensions, contains('mp4'));
       expect(kMediaExtensions, contains('flac'));
     });
+
+    test('detecta audio sin confundirlo con video', () {
+      expect(isAudioFilePath(r'C:\Music\tema.MP3'), isTrue);
+      expect(isAudioFilePath('/music/tema.flac'), isTrue);
+      expect(isAudioFilePath('/videos/clip.mp4'), isFalse);
+    });
   });
 
   group('Motores de reproducción', () {

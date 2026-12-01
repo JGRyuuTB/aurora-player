@@ -1,5 +1,13 @@
 # Cambios
 
+## 2.0.90
+
+- Se incorpora una experiencia musical automática para archivos de audio, con carátulas incrustadas y fondo desenfocado derivado de la portada.
+- Cuando no hay carátula, se muestra una ilustración musical adaptada al tema en lugar de una superficie negra.
+- Se muestran título, artista y álbum cuando están disponibles, con controles compartidos para VLC y MPV.
+- Se añaden preferencias para el fondo dinámico, los metadatos y las transiciones de la experiencia musical.
+- La extracción de metadatos se realiza en segundo plano y se descartan resultados antiguos al cambiar rápidamente de pista.
+
 ## 1.11.0
 
 - Se incorpora VLC/libVLC como motor predeterminado mediante `vlc_player`, con MPV/libmpv conservado como alternativa seleccionable desde Ajustes.

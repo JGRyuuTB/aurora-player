@@ -668,6 +668,37 @@ class SettingsPage extends StatelessWidget {
                     child: cards[i],
                   ),
                 ),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Experiencia musical', style: tt.titleMedium),
+                      const SizedBox(height: 8),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Fondo dinámico con la carátula'),
+                        subtitle: const Text('Desenfoca la portada para crear el fondo de reproducción.'),
+                        value: app.musicDynamicBackground,
+                        onChanged: app.setMusicDynamicBackground,
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Mostrar título, artista y álbum'),
+                        value: app.musicShowMetadata,
+                        onChanged: app.setMusicShowMetadata,
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Transiciones animadas'),
+                        value: app.musicAnimations,
+                        onChanged: app.setMusicAnimations,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           );
         },

@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:media_metadata/media_metadata.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:vlc_player/vlc_player.dart';
@@ -30,6 +31,13 @@ const kMediaExtensions = <String>[
 ];
 
 const kSpeeds = <double>[0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0];
+
+const kAudioExtensions = <String>['mp3', 'flac', 'wav', 'ogg', 'm4a', 'aac', 'opus'];
+
+bool isAudioFilePath(String path) {
+  final dot = path.lastIndexOf('.');
+  return dot >= 0 && kAudioExtensions.contains(path.substring(dot + 1).toLowerCase());
+}
 
 String fileNameOf(String path) => path.split(RegExp(r'[\\/]')).last;
 
@@ -96,6 +104,9 @@ class AppState extends ChangeNotifier {
         (_prefs.getInt('palette') ?? 0).clamp(0, kPalette.length - 1).toInt();
     useSystemAccent = _prefs.getBool('systemAccent') ?? true;
     showPlaylist = _prefs.getBool('showPlaylist') ?? false;
+    musicDynamicBackground = _prefs.getBool('musicDynamicBackground') ?? true;
+    musicShowMetadata = _prefs.getBool('musicShowMetadata') ?? true;
+    musicAnimations = _prefs.getBool('musicAnimations') ?? true;
     libraryEnabled = _prefs.getBool('libraryEnabled') ?? true;
     recursiveFolderScan = _prefs.getBool('recursiveFolderScan') ?? true;
     rememberPlaylist = _prefs.getBool('rememberPlaylist') ?? true;
@@ -202,6 +213,12 @@ class AppState extends ChangeNotifier {
 
   // Interfaz
   bool showPlaylist = false;
+  late bool musicDynamicBackground;
+  late bool musicShowMetadata;
+  late bool musicAnimations;
+  Metadata? musicMetadata;
+  String? _musicMetadataPath;
+  int _musicMetadataRequest = 0;
   late bool libraryEnabled;
   late bool separateSeek;
 
@@ -239,6 +256,28 @@ class AppState extends ChangeNotifier {
       ? systemAccent!
       : kPalette[paletteIndex].$2;
   bool get hasMedia => currentPath != null;
+  bool get isAudio => currentPath != null && isAudioFilePath(currentPath!);
+
+  Future<void> _loadMusicMetadata() async {
+    final path = currentPath;
+    if (path == _musicMetadataPath) return;
+    _musicMetadataPath = path;
+    final request = ++_musicMetadataRequest;
+    musicMetadata = null;
+    if (path == null || !isAudioFilePath(path)) {
+      notifyListeners();
+      return;
+    }
+    try {
+      final metadata = await MediaMetadata.read(path);
+      if (request != _musicMetadataRequest || currentPath != path) return;
+      musicMetadata = metadata;
+    } catch (_) {
+      if (request != _musicMetadataRequest || currentPath != path) return;
+      musicMetadata = null;
+    }
+    notifyListeners();
+  }
 
   void _onVlcChanged() {
     final value = vlcController.value;
@@ -252,6 +291,7 @@ class AppState extends ChangeNotifier {
       playlist = sources.map((source) => source.uri.scheme == 'file' ? source.uri.toFilePath() : source.uri.toString()).toList();
       index = (vlcController.playlistIndex ?? index).clamp(0, playlist.length - 1).toInt();
       currentPath = playlist[index];
+      if (_musicMetadataPath != currentPath) _loadMusicMetadata();
       windowManager.setTitle('${fileNameOf(currentPath!)} - XLC M3 Player');
       if (value.isReady && vlcController.isAttached && !_vlcVolumeInitialized) {
         _vlcVolumeInitialized = true;
@@ -360,7 +400,10 @@ class AppState extends ChangeNotifier {
       currentPath = playlist[index.clamp(0, playlist.length - 1).toInt()];
       windowManager.setTitle('${fileNameOf(currentPath!)} - XLC M3 Player');
     }
-    if (previousPath != currentPath) _lastPositionSaveBucket = -1;
+    if (previousPath != currentPath) {
+      _lastPositionSaveBucket = -1;
+      _loadMusicMetadata();
+    }
     if (rememberPlaylist) {
       _prefs.setStringList('savedPlaylist', playlist);
       _prefs.setInt('savedPlaylistIndex', index);
@@ -790,6 +833,24 @@ class AppState extends ChangeNotifier {
     performanceProfile = value;
     _prefs.setInt('performanceProfile', value.index);
     toast('Perfil ' + value.label.toLowerCase() + ' guardado. La caché se aplicará al reiniciar.');
+    notifyListeners();
+  }
+
+  void setMusicDynamicBackground(bool v) {
+    musicDynamicBackground = v;
+    _prefs.setBool('musicDynamicBackground', v);
+    notifyListeners();
+  }
+
+  void setMusicShowMetadata(bool v) {
+    musicShowMetadata = v;
+    _prefs.setBool('musicShowMetadata', v);
+    notifyListeners();
+  }
+
+  void setMusicAnimations(bool v) {
+    musicAnimations = v;
+    _prefs.setBool('musicAnimations', v);
     notifyListeners();
   }
 
