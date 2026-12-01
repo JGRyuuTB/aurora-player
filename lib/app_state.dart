@@ -346,6 +346,15 @@ class AppState extends ChangeNotifier {
             )) {
           playbackEngine = previousEngine;
           await _prefs.setInt('playbackEngine', previousEngine.index);
+          // Si la nueva superficie no llegó a estar disponible, recuperar
+          // la reproducción en el motor anterior en vez de dejarlo pausado.
+          if (wasPlaying) {
+            if (previousEngine == PlaybackEngine.vlc) {
+              await vlcController.play();
+            } else {
+              await player.play();
+            }
+          }
           return;
         }
         if (value == PlaybackEngine.vlc) {
