@@ -137,10 +137,13 @@ class AppState extends ChangeNotifier {
     performanceProfile = PlaybackProfile.values[(_prefs.getInt('performanceProfile') ?? PlaybackProfile.balanced.index).clamp(0, PlaybackProfile.values.length - 1).toInt()];
     playbackEngine = PlaybackEngine.values[(_prefs.getInt('playbackEngine') ?? PlaybackEngine.vlc.index).clamp(0, PlaybackEngine.values.length - 1).toInt()];
     _cacheSize = switch (performanceProfile) { PlaybackProfile.batterySaver => 16 * 1024 * 1024, PlaybackProfile.balanced => 32 * 1024 * 1024, PlaybackProfile.performance => 64 * 1024 * 1024 };
-    startBothEngines = _prefs.getBool('startBothEngines') ?? false;
+    _prefs.remove('startBothEngines'); // Elimina la preferencia obsoleta: ahora solo arranca el motor elegido.
     volume = (_prefs.getDouble('volume') ?? 100).clamp(0.0, 100.0).toDouble();
-    if (startBothEngines || playbackEngine == PlaybackEngine.mpv) _initializeMpv();
-    if (startBothEngines || playbackEngine == PlaybackEngine.vlc) _initializeVlc();
+    if (playbackEngine == PlaybackEngine.mpv) {
+      _initializeMpv();
+    } else {
+      _initializeVlc();
+    }
   }
 
   final SharedPreferences _prefs;
@@ -153,7 +156,6 @@ class AppState extends ChangeNotifier {
   VideoController get controller { _initializeMpv(); return _controller!; }
   VlcPlayerController get vlcController { _initializeVlc(); return _vlcController!; }
   late PlaybackEngine playbackEngine;
-  late bool startBothEngines;
   bool get isVlcEngine => playbackEngine == PlaybackEngine.vlc;
   bool get isVlcInitialized => _vlcController != null;
   bool get isMpvInitialized => _player != null && _controller != null;
@@ -336,21 +338,6 @@ class AppState extends ChangeNotifier {
     _vlcSubtitleTracks.clear();
   }
 
-  void setStartBothEngines(bool value) {
-    if (startBothEngines == value) return;
-    startBothEngines = value;
-    _prefs.setBool('startBothEngines', value);
-    if (value) {
-      _initializeMpv();
-      _initializeVlc();
-    } else if (isVlcEngine) {
-      _disposeMpv();
-    } else {
-      _disposeVlc();
-    }
-    notifyListeners();
-  }
-
   void _onVlcChanged() {
     if (!isVlcEngine) return;
     final value = vlcController.value;
@@ -418,8 +405,10 @@ class AppState extends ChangeNotifier {
       if (path == null || paths.isEmpty) {
         playbackEngine = value;
         await _prefs.setInt('playbackEngine', value.index);
-        if (!startBothEngines) {
-          if (previousEngine == PlaybackEngine.vlc) { _disposeVlc(); } else { _disposeMpv(); }
+        if (previousEngine == PlaybackEngine.vlc) {
+          _disposeVlc();
+        } else {
+          _disposeMpv();
         }
         notifyListeners();
         toast('Motor predeterminado: ${value.label}');
@@ -494,8 +483,10 @@ class AppState extends ChangeNotifier {
         await _prefs.setInt('playbackEngine', value.index);
         // En modo de un solo motor, libera el anterior una vez que el nuevo
         // ya restauró la sesión y confirmó que su superficie está disponible.
-        if (!startBothEngines) {
-          if (previousEngine == PlaybackEngine.vlc) { _disposeVlc(); } else { _disposeMpv(); }
+        if (previousEngine == PlaybackEngine.vlc) {
+          _disposeVlc();
+        } else {
+          _disposeMpv();
         }
         toast('Motor cambiado a ${value.label}');
       } catch (error) {

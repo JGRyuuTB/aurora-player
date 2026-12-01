@@ -380,13 +380,6 @@ class SettingsPage extends StatelessWidget {
                     const SizedBox(height: 8),
                     Text(app.playbackEngine.description, style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
                     const SizedBox(height: 8),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Iniciar ambos motores al abrir'),
-                      subtitle: const Text('Desactivado: solo se inicia el motor seleccionado. El otro se inicializa cuando lo cambies.'),
-                      value: app.startBothEngines,
-                      onChanged: app.setStartBothEngines,
-                    ),
                     const SizedBox(height: 8),
                     Text('Estado de los motores', style: tt.titleSmall),
                     const SizedBox(height: 6),
