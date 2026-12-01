@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
+import '../widgets/m3_widgets.dart';
 
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key, required this.app});
