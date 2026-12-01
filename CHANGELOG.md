@@ -1,5 +1,14 @@
 # Cambios
 
+## 2.0.92
+
+- Se corrige la reproducción al abrir vídeos con el reproductor cerrado: el autoplay espera a que la salida de vídeo nativa esté realmente montada.
+- La espera distingue VLC (controlador adjunto) y MPV (textura registrada) y no introduce retrasos fijos.
+- Los archivos de audio no esperan una superficie de vídeo, por lo que conservan su inicio directo.
+- Al cambiar de motor se pausa primero el anterior y se espera la salida del nuevo antes de cargar el vídeo.
+- Se protege la vista musical frente a carátulas vacías o imágenes incrustadas dañadas.
+
+
 ## 2.0.91
 
 - Se incorpora una experiencia musical automática para archivos de audio, con carátulas incrustadas y fondo desenfocado derivado de la portada.

@@ -332,8 +332,23 @@ class AppState extends ChangeNotifier {
       isOpening = true;
       notifyListeners();
       try {
-        if (value == PlaybackEngine.vlc) {
+        // Detener el motor anterior antes de esperar a que la nueva superficie
+        // esté montada, para evitar dos motores reproduciendo a la vez.
+        if (previousEngine == PlaybackEngine.vlc) {
+          await vlcController.pause();
+        } else {
           await player.pause();
+        }
+        if (!isAudioFilePath(path) &&
+            !await _waitForVideoSurfaceReady(
+              path: path,
+              requestId: _openRequestId,
+            )) {
+          playbackEngine = previousEngine;
+          await _prefs.setInt('playbackEngine', previousEngine.index);
+          return;
+        }
+        if (value == PlaybackEngine.vlc) {
           await vlcController.setPlaylist(
             playlist.asMap().entries.map((entry) => VlcMediaSource(
               uri: Uri.file(entry.value),
@@ -347,7 +362,6 @@ class AppState extends ChangeNotifier {
             },
           );
         } else {
-          await vlcController.pause();
           await player.open(Playlist(playlist.map((path) => Media(path)).toList(), index: index), play: wasPlaying);
           if (position > Duration.zero) await player.seek(position);
         }
@@ -494,6 +508,49 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Espera a que el widget de vídeo haya montado la salida nativa real.
+  /// No usa temporizadores: VLC informa mediante isAttached y MPV mediante
+  /// el ID de textura registrado en Flutter.
+  Future<bool> _waitForVideoSurfaceReady({
+    required String path,
+    required int requestId,
+  }) async {
+    bool isCurrent() => requestId == _openRequestId && currentPath == path;
+    bool isReady() =>
+        isVlcEngine ? vlcController.isAttached : controller.id.value != null;
+
+    if (!isCurrent()) return false;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!isCurrent()) return false;
+    if (isReady()) return true;
+
+    final ready = Completer<void>();
+    void check() {
+      if (!ready.isCompleted && (!isCurrent() || isReady())) {
+        ready.complete();
+      }
+    }
+
+    addListener(check);
+    if (isVlcEngine) {
+      vlcController.addListener(check);
+    } else {
+      controller.id.addListener(check);
+    }
+    try {
+      check();
+      await ready.future;
+      return isCurrent() && isReady();
+    } finally {
+      removeListener(check);
+      if (isVlcEngine) {
+        vlcController.removeListener(check);
+      } else {
+        controller.id.removeListener(check);
+      }
+    }
+  }
+
   Future<void> openFiles(List<String> paths, {bool append = false}) async {
     if (paths.isEmpty) return;
     final shouldAppend = append && playlist.isNotEmpty && !_stopped;
@@ -551,6 +608,16 @@ class AppState extends ChangeNotifier {
         if (rememberPlaylist) {
           await _prefs.setStringList('savedPlaylist', playlist);
           await _prefs.setInt('savedPlaylistIndex', index);
+        }
+        if (requestId != _openRequestId) return;
+        // Los archivos de audio no necesitan una superficie de vídeo.
+        // Para vídeo esperamos al montaje real antes de permitir autoplay.
+        if (!isAudioFilePath(validPaths.first) &&
+            !await _waitForVideoSurfaceReady(
+              path: validPaths.first,
+              requestId: requestId,
+            )) {
+          return;
         }
         if (requestId != _openRequestId) return;
         if (isVlcEngine) {

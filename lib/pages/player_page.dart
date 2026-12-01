@@ -292,7 +292,10 @@ class _PlayerPageState extends State<PlayerPage> {
     final tt = Theme.of(context).textTheme;
     final metadata = app.musicMetadata;
     final artwork = metadata?.imageMetadata?.data;
-    final imageProvider = artwork == null ? null : MemoryImage(artwork);
+    // Algunos archivos pueden contener una portada vacía o dañada. En ese
+    // caso usamos el icono musical en vez de dejar fallar el render de imagen.
+    final imageProvider =
+        artwork == null || artwork.isEmpty ? null : MemoryImage(artwork);
     final path = app.currentPath ?? '';
     final fallbackTitle =
         fileNameOf(path).replaceFirst(RegExp(r'\.[^.]+$'), '');
@@ -319,7 +322,11 @@ class _PlayerPageState extends State<PlayerPage> {
               imageFilter: ImageFilter.blur(sigmaX: 34, sigmaY: 34),
               child: Opacity(
                 opacity: 0.48,
-                child: Image(image: imageProvider, fit: BoxFit.cover),
+                child: Image(
+                  image: imageProvider,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
               ),
             ),
           ),
@@ -369,7 +376,17 @@ class _PlayerPageState extends State<PlayerPage> {
                           ],
                         ),
                         child: imageProvider != null
-                            ? Image(image: imageProvider, fit: BoxFit.cover)
+                            ? Image(
+                                image: imageProvider,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Center(
+                                  child: Icon(
+                                    Icons.music_note_rounded,
+                                    size: side * 0.43,
+                                    color: app.seed.withValues(alpha: 0.9),
+                                  ),
+                                ),
+                              )
                             : Center(
                                 child: Icon(
                                   Icons.music_note_rounded,

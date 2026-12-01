@@ -30,6 +30,8 @@ void main() {
     test('detecta audio sin confundirlo con video', () {
       expect(isAudioFilePath(r'C:\\Music\\tema.MP3'), isTrue);
       expect(isAudioFilePath('/music/tema.flac'), isTrue);
+      expect(isAudioFilePath('/music/tema.aac'), isTrue);
+      expect(isAudioFilePath('/music/tema.opus'), isTrue);
       expect(isAudioFilePath('/videos/clip.mp4'), isFalse);
     });
   });
