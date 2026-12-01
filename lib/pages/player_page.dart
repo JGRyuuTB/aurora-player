@@ -4,6 +4,7 @@ import 'dart:ui' show FontFeature, ImageFilter;
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:vlc_player/vlc_player.dart';
@@ -79,9 +80,56 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   @override
+  KeyEventResult _handlePlayerKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final focused = FocusManager.instance.primaryFocus?.context?.widget;
+    if (focused is EditableText) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final control = HardwareKeyboard.instance.isControlPressed;
+    if (control && key == LogicalKeyboardKey.keyL) {
+      app.setShowPlaylist(!app.showPlaylist);
+    } else if (key == LogicalKeyboardKey.space) {
+      app.togglePlay();
+    } else if (key == LogicalKeyboardKey.arrowRight) {
+      app.seekBy(HardwareKeyboard.instance.isShiftPressed ? 60 : 5);
+    } else if (key == LogicalKeyboardKey.arrowLeft) {
+      app.seekBy(HardwareKeyboard.instance.isShiftPressed ? -60 : -5);
+    } else if (key == LogicalKeyboardKey.arrowUp) {
+      app.volumeBy(5);
+    } else if (key == LogicalKeyboardKey.arrowDown) {
+      app.volumeBy(-5);
+    } else if (key == LogicalKeyboardKey.keyF) {
+      app.toggleFullscreen();
+    } else if (key == LogicalKeyboardKey.escape && app.fullscreen) {
+      app.setFullscreen(false);
+    } else if (key == LogicalKeyboardKey.keyM) {
+      app.toggleMute();
+    } else if (key == LogicalKeyboardKey.keyN) {
+      app.next();
+    } else if (key == LogicalKeyboardKey.keyP) {
+      app.previous();
+    } else if (key == LogicalKeyboardKey.keyS) {
+      app.stop();
+    } else if (key == LogicalKeyboardKey.keyR) {
+      app.toggleShuffle();
+    } else if (key == LogicalKeyboardKey.keyL) {
+      app.cycleRepeat();
+    } else {
+      return KeyEventResult.ignored;
+    }
+    _poke();
+    return KeyEventResult.handled;
+  }
+
   Widget build(BuildContext context) {
-    if (app.isVlcEngine) return _VlcPlaybackSurface(app: app);
-    return DropTarget(
+    if (app.isVlcEngine) {
+      return Focus(autofocus: true, onKeyEvent: _handlePlayerKey,
+          child: _VlcPlaybackSurface(app: app));
+    }
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _handlePlayerKey,
+      child: DropTarget(
       onDragEntered: (_) => setState(() => _dropping = true),
       onDragExited: (_) => setState(() => _dropping = false),
       onDragDone: (d) {
@@ -220,6 +268,7 @@ class _PlayerPageState extends State<PlayerPage> {
           );
         },
       ),
+    ),
     );
   }
 
