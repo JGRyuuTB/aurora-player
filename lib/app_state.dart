@@ -212,6 +212,7 @@ class AppState extends ChangeNotifier {
   late ProgressStyle progressStyle;
   bool minimal = false;
   bool fullscreen = false;
+  bool fullscreenTransition = false;
   bool alwaysOnTop = false;
   /// Por defecto el video rellena la ventana (sin franjas negras).
   late BoxFit fit;
@@ -759,13 +760,18 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> setFullscreen(bool v) async {
-    if (fullscreen == v) return;
+    if (fullscreen == v || fullscreenTransition) return;
+    fullscreenTransition = true;
+    notifyListeners();
     try {
       await windowManager.setFullScreen(v);
+      await WidgetsBinding.instance.endOfFrame;
       fullscreen = v;
-      notifyListeners();
     } catch (error) {
       toast('No se pudo cambiar la pantalla completa: $error');
+    } finally {
+      fullscreenTransition = false;
+      notifyListeners();
     }
   }
 
