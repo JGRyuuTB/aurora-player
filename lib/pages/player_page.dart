@@ -305,7 +305,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final side = math.min(
       340.0,
       math.max(190.0, MediaQuery.sizeOf(context).width * 0.34),
-    );
+    ).toDouble();
     final animationDuration = app.musicAnimations && !app.reduceMotion
         ? const Duration(milliseconds: 420)
         : Duration.zero;
@@ -352,7 +352,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 AnimatedSwitcher(
                   duration: animationDuration,
                   child: SizedBox(
-                    key: ValueKey(path),
+                    key: ValueKey('$path:${artwork?.length ?? 0}'),
                     width: side,
                     height: side,
                     child: ClipRRect(
