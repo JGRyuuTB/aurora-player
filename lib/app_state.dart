@@ -365,13 +365,13 @@ class AppState extends ChangeNotifier {
     _lastPositionSaveBucket = -1;
     notifyListeners();
 
-    if (rememberPlaylist) {
-      await _prefs.setStringList('savedPlaylist', playlist);
-      await _prefs.setInt('savedPlaylistIndex', index);
-    }
-
     try {
       await _enqueuePlayerOperation(() async {
+        if (requestId != _openRequestId) return;
+        if (rememberPlaylist) {
+          await _prefs.setStringList('savedPlaylist', playlist);
+          await _prefs.setInt('savedPlaylistIndex', index);
+        }
         if (requestId != _openRequestId) return;
         await player.open(
             Playlist(validPaths.map((path) => Media(path)).toList()));
