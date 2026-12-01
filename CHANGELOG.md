@@ -1,5 +1,12 @@
 # Cambios
 
+## 1.11.0
+
+- Se incorpora VLC/libVLC como motor predeterminado mediante `vlc_player`, con MPV/libmpv conservado como alternativa seleccionable desde Ajustes.
+- Se añade una superficie de reproducción VLC con controles básicos de transporte, búsqueda, volumen, velocidad y carga de subtítulos externos.
+- El cambio de motor intenta conservar el elemento actual, la posición y el estado de reproducción.
+- Se eleva el requisito mínimo de Dart a 3.12 para admitir la versión actual del plugin VLC.
+
 ## 1.10.0
 
 - Serialización de apertura, selección, salto, eliminación, detención y vaciado de la lista para reducir condiciones de carrera.
