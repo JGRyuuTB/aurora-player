@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:vlc_player/vlc_player.dart';
 
 import '../app_state.dart';
 import '../widgets/m3_widgets.dart';
@@ -79,6 +80,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (app.isVlcEngine) return _VlcPlaybackSurface(app: app);
     return DropTarget(
       onDragEntered: (_) => setState(() => _dropping = true),
       onDragExited: (_) => setState(() => _dropping = false),
@@ -1050,6 +1052,115 @@ class _PlayerPageState extends State<PlayerPage> {
                 : Icons.audiotrack_rounded),
             onPressed: () =>
                 controller.isOpen ? controller.close() : controller.open(),
+          ),
+        );
+      },
+    );
+  }
+}
+
+
+class _VlcPlaybackSurface extends StatelessWidget {
+  const _VlcPlaybackSurface({required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    return DropTarget(
+      onDragDone: (details) {
+        final paths = details.files.map((file) => file.path).toList();
+        if (paths.isNotEmpty) app.openFiles(paths);
+      },
+      child: ListenableBuilder(
+        listenable: app,
+        builder: (context, _) {
+          final hasMedia = app.currentPath != null;
+          return Column(
+            children: [
+              Expanded(
+                child: ColoredBox(
+                  color: Colors.black,
+                  child: hasMedia
+                      ? VlcPlayer(
+                          controller: app.vlcController,
+                          backgroundColor: Colors.black,
+                          fit: VlcVideoFit.contain,
+                        )
+                      : Center(
+                          child: FilledButton.icon(
+                            onPressed: app.pickAndOpen,
+                            icon: const Icon(Icons.folder_open_rounded),
+                            label: const Text('Abrir archivos'),
+                          ),
+                        ),
+                ),
+              ),
+              _VlcTransportBar(app: app),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _VlcTransportBar extends StatelessWidget {
+  const _VlcTransportBar({required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<VlcPlayerValue>(
+      valueListenable: app.vlcController,
+      builder: (context, value, _) {
+        final max = value.duration.inMilliseconds > 0 ? value.duration.inMilliseconds.toDouble() : 1.0;
+        final position = value.position.inMilliseconds.toDouble().clamp(0.0, max);
+        final volume = value.volume.toDouble().clamp(0.0, 100.0);
+        return Material(
+          color: Theme.of(context).colorScheme.surfaceContainer,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Slider(
+                  value: position,
+                  max: max,
+                  onChanged: value.isSeekable ? (v) => app.seekTo(Duration(milliseconds: v.round())) : null,
+                ),
+                Row(
+                  children: [
+                    IconButton(onPressed: app.previous, icon: const Icon(Icons.skip_previous_rounded)),
+                    IconButton.filled(
+                      onPressed: app.togglePlay,
+                      icon: Icon(value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                    ),
+                    IconButton(onPressed: app.stop, icon: const Icon(Icons.stop_rounded)),
+                    IconButton(onPressed: app.next, icon: const Icon(Icons.skip_next_rounded)),
+                    PopupMenuButton<double>(
+                      initialValue: value.playbackSpeed,
+                      onSelected: app.setRate,
+                      itemBuilder: (_) => [
+                        for (final speed in kSpeeds)
+                          PopupMenuItem(value: speed, child: Text(speedLabel(speed))),
+                      ],
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Text(speedLabel(value.playbackSpeed)),
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(onPressed: app.pickSubtitle, icon: const Icon(Icons.subtitles_rounded)),
+                    IconButton(
+                      onPressed: app.toggleMute,
+                      icon: Icon(volume == 0 ? Icons.volume_off_rounded : Icons.volume_up_rounded),
+                    ),
+                    SizedBox(width: 100, child: Slider(value: volume, onChanged: app.setVolume)),
+                    IconButton(onPressed: app.toggleFullscreen, icon: const Icon(Icons.fullscreen_rounded)),
+                  ],
+                ),
+              ],
+            ),
           ),
         );
       },
