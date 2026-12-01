@@ -399,6 +399,7 @@ class AppState extends ChangeNotifier {
       final position = previousEngine == PlaybackEngine.vlc
           ? vlcController.value.position
           : player.state.position;
+      if (value == PlaybackEngine.vlc) { _initializeVlc(); } else { _initializeMpv(); }
       if (path == null || paths.isEmpty) {
         playbackEngine = value;
         await _prefs.setInt('playbackEngine', value.index);
@@ -407,7 +408,6 @@ class AppState extends ChangeNotifier {
         return;
       }
 
-      if (value == PlaybackEngine.vlc) { _initializeVlc(); } else { _initializeMpv(); }
       playbackEngine = value;
       isOpening = true;
       _vlcTrackRequestId++;
