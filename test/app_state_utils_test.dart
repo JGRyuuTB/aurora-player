@@ -5,7 +5,7 @@ import 'package:xlc_m3_player/app_state.dart';
 void main() {
   group('Utilidades de AppState', () {
     test('extrae el nombre de archivo en rutas Windows y Unix', () {
-      expect(fileNameOf(r'C:\Videos\pelicula.mkv'), 'pelicula.mkv');
+      expect(fileNameOf(r'C:\\Videos\\pelicula.mkv'), 'pelicula.mkv');
       expect(fileNameOf('/home/user/video.mp4'), 'video.mp4');
     });
 
@@ -28,7 +28,7 @@ void main() {
     });
 
     test('detecta audio sin confundirlo con video', () {
-      expect(isAudioFilePath(r'C:\Music\tema.MP3'), isTrue);
+      expect(isAudioFilePath(r'C:\\Music\\tema.MP3'), isTrue);
       expect(isAudioFilePath('/music/tema.flac'), isTrue);
       expect(isAudioFilePath('/videos/clip.mp4'), isFalse);
     });
