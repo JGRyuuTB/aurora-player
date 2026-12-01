@@ -32,7 +32,6 @@ class _PlayerPageState extends State<PlayerPage> {
   String? _lastPath;
   bool _barHover = false;
   bool? _lastPlaying;
-  StreamSubscription<bool>? _playSub;
 
   AppState get app => widget.app;
   bool get _compact => app.compactBars;
@@ -42,24 +41,13 @@ class _PlayerPageState extends State<PlayerPage> {
   void initState() {
     super.initState();
     app.addListener(_onApp);
-    // Pausado: la barra y el cursor se quedan visibles; reproduciendo: se
-    // ocultan tras unos segundos sin actividad.
-    _playSub = p.stream.playing.listen((playing) {
-      if (!mounted) return;
-      if (playing) {
-        _poke();
-      } else {
-        _hideTimer?.cancel();
-        if (!_overlay) setState(() => _overlay = true);
-      }
-    });
+    // AppState publica el estado del motor activo sin suscribirse al inactivo.
     _poke();
   }
 
   @override
   void dispose() {
     app.removeListener(_onApp);
-    _playSub?.cancel();
     _hideTimer?.cancel();
     _scrubTimer?.cancel();
     super.dispose();
@@ -209,23 +197,17 @@ class _PlayerPageState extends State<PlayerPage> {
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.58),
-                          borderRadius: BorderRadius.circular(18),
+                          shape: BoxShape.circle,
                         ),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 22, vertical: 16),
+                              horizontal: 16, vertical: 16),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               const ExpressiveLoadingIndicator(
-                                size: 22,
+                                size: 34,
                                 color: Colors.white,
-                              ),
-                              const SizedBox(width: 14),
-                              Text(
-                                'Abriendo archivo…',
-                                style: Theme.of(context).textTheme.labelLarge
-                                    ?.copyWith(color: Colors.white),
                               ),
                             ],
                           ),

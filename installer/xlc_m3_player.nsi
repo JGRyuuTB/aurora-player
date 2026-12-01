@@ -169,6 +169,12 @@ Section "Uninstall"
   DeleteRegKey HKCU "Software\Classes\Applications\${EXENAME}"
   DeleteRegValue HKCU "Software\RegisteredApplications" "${APPNAME}"
   DeleteRegKey HKCU "Software\${APPNAME}"
+  ; Elimina exclusivamente preferencias, caché y temporales de Aurora Player.
+  ; Nunca elimina bibliotecas ni archivos multimedia personales.
+  RMDir /r "$APPDATA\com.aurora\xlc_m3_player"
+  RMDir /r "$LOCALAPPDATA\com.aurora\xlc_m3_player"
+  RMDir /r "$APPDATA\XLC M3 Player"
+  RMDir /r "$LOCALAPPDATA\XLC M3 Player"
   !insertmacro UnAssocExt ".mp4"
   !insertmacro UnAssocExt ".mkv"
   !insertmacro UnAssocExt ".avi"

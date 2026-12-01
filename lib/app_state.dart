@@ -136,40 +136,24 @@ class AppState extends ChangeNotifier {
     recents = List.of(_prefs.getStringList('recents') ?? const []);
     performanceProfile = PlaybackProfile.values[(_prefs.getInt('performanceProfile') ?? PlaybackProfile.balanced.index).clamp(0, PlaybackProfile.values.length - 1).toInt()];
     playbackEngine = PlaybackEngine.values[(_prefs.getInt('playbackEngine') ?? PlaybackEngine.vlc.index).clamp(0, PlaybackEngine.values.length - 1).toInt()];
-    final cacheSize = switch (performanceProfile) { PlaybackProfile.batterySaver => 16 * 1024 * 1024, PlaybackProfile.balanced => 32 * 1024 * 1024, PlaybackProfile.performance => 64 * 1024 * 1024 };
-    player = Player(configuration: PlayerConfiguration(pitch: true, bufferSize: cacheSize));
-    controller = VideoController(player);
-    vlcController = VlcPlayerController(eventThrottleInterval: const Duration(milliseconds: 200));
-    vlcController.addListener(_onVlcChanged);
+    _cacheSize = switch (performanceProfile) { PlaybackProfile.batterySaver => 16 * 1024 * 1024, PlaybackProfile.balanced => 32 * 1024 * 1024, PlaybackProfile.performance => 64 * 1024 * 1024 };
+    startBothEngines = _prefs.getBool('startBothEngines') ?? false;
     volume = (_prefs.getDouble('volume') ?? 100).clamp(0.0, 100.0).toDouble();
-    player.setVolume(volume);
-    player.setPitch(audioPitch);
-    _subs.addAll([
-      player.stream.playlist.listen((value) { if (!isVlcEngine) _onPlaylist(value); }),
-      player.stream.playing.listen((v) {
-        if (isVlcEngine) return;
-        playing = v;
-        if (!v) { _lastPositionSaveBucket = -1; _savePlaybackPosition(player.state.position); }
-        notifyListeners();
-      }),
-      player.stream.tracks.listen((_) { if (!isVlcEngine) notifyListeners(); }),
-      player.stream.track.listen((_) { if (!isVlcEngine) notifyListeners(); }),
-      player.stream.videoParams.listen((_) { if (!isVlcEngine) notifyListeners(); }),
-      player.stream.audioParams.listen((_) { if (!isVlcEngine) notifyListeners(); }),
-      player.stream.audioBitrate.listen((_) { if (!isVlcEngine) notifyListeners(); }),
-      player.stream.rate.listen((_) { if (!isVlcEngine) notifyListeners(); }),
-      player.stream.pitch.listen((_) { if (!isVlcEngine) notifyListeners(); }),
-      player.stream.position.listen((position) { if (!isVlcEngine) _savePlaybackPosition(position); }),
-      player.stream.error.listen((message) { if (!isVlcEngine) toast('Error de reproducción: $message'); }),
-    ]);
+    if (startBothEngines || playbackEngine == PlaybackEngine.mpv) _initializeMpv();
+    if (startBothEngines || playbackEngine == PlaybackEngine.vlc) _initializeVlc();
   }
 
   final SharedPreferences _prefs;
   late String languageCode;
-  late final Player player;
-  late final VideoController controller;
-  late final VlcPlayerController vlcController;
+  Player? _player;
+  VideoController? _controller;
+  VlcPlayerController? _vlcController;
+  late final int _cacheSize;
+  Player get player { _initializeMpv(); return _player!; }
+  VideoController get controller { _initializeMpv(); return _controller!; }
+  VlcPlayerController get vlcController { _initializeVlc(); return _vlcController!; }
   late PlaybackEngine playbackEngine;
+  late bool startBothEngines;
   bool get isVlcEngine => playbackEngine == PlaybackEngine.vlc;
   final List<VlcTrackDescription> _vlcAudioTracks = [];
   final List<VlcTrackDescription> _vlcSubtitleTracks = [];
@@ -281,6 +265,77 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _initializeMpv() {
+    if (_player != null) return;
+    final instance = Player(configuration: PlayerConfiguration(pitch: true, bufferSize: _cacheSize));
+    _player = instance;
+    _controller = VideoController(instance);
+    instance.setVolume(volume);
+    instance.setPitch(audioPitch);
+    _subs.addAll([
+      instance.stream.playlist.listen((value) { if (!isVlcEngine) _onPlaylist(value); }),
+      instance.stream.playing.listen((v) {
+        if (isVlcEngine) return;
+        playing = v;
+        if (!v) { _lastPositionSaveBucket = -1; _savePlaybackPosition(instance.state.position); }
+        notifyListeners();
+      }),
+      instance.stream.tracks.listen((_) { if (!isVlcEngine) notifyListeners(); }),
+      instance.stream.track.listen((_) { if (!isVlcEngine) notifyListeners(); }),
+      instance.stream.videoParams.listen((_) { if (!isVlcEngine) notifyListeners(); }),
+      instance.stream.audioParams.listen((_) { if (!isVlcEngine) notifyListeners(); }),
+      instance.stream.audioBitrate.listen((_) { if (!isVlcEngine) notifyListeners(); }),
+      instance.stream.rate.listen((_) { if (!isVlcEngine) notifyListeners(); }),
+      instance.stream.pitch.listen((_) { if (!isVlcEngine) notifyListeners(); }),
+      instance.stream.position.listen((position) { if (!isVlcEngine) _savePlaybackPosition(position); }),
+      instance.stream.error.listen((message) { if (!isVlcEngine) toast('Error de reproducción: $message'); }),
+    ]);
+  }
+
+  void _initializeVlc() {
+    if (_vlcController != null) return;
+    _vlcController = VlcPlayerController(eventThrottleInterval: const Duration(milliseconds: 200));
+    _vlcController!.addListener(_onVlcChanged);
+  }
+
+  void _disposeMpv() {
+    for (final subscription in _subs) {
+      subscription.cancel();
+    }
+    _subs.clear();
+    _player?.dispose();
+    _player = null;
+    _controller = null;
+  }
+
+  void _disposeVlc() {
+    final instance = _vlcController;
+    if (instance == null) return;
+    instance.removeListener(_onVlcChanged);
+    instance.dispose();
+    _vlcController = null;
+    _vlcVolumeInitialized = false;
+    _vlcTrackPath = null;
+    _vlcTrackRequestId++;
+    _vlcAudioTracks.clear();
+    _vlcSubtitleTracks.clear();
+  }
+
+  void setStartBothEngines(bool value) {
+    if (startBothEngines == value) return;
+    startBothEngines = value;
+    _prefs.setBool('startBothEngines', value);
+    if (value) {
+      _initializeMpv();
+      _initializeVlc();
+    } else if (isVlcEngine) {
+      _disposeMpv();
+    } else {
+      _disposeVlc();
+    }
+    notifyListeners();
+  }
+
   void _onVlcChanged() {
     if (!isVlcEngine) return;
     final value = vlcController.value;
@@ -352,6 +407,7 @@ class AppState extends ChangeNotifier {
         return;
       }
 
+      if (value == PlaybackEngine.vlc) { _initializeVlc(); } else { _initializeMpv(); }
       playbackEngine = value;
       isOpening = true;
       _vlcTrackRequestId++;
@@ -1389,9 +1445,8 @@ class AppState extends ChangeNotifier {
     osd.dispose();
     bump.dispose();
     updater.dispose();
-    vlcController.removeListener(_onVlcChanged);
-    vlcController.dispose();
-    player.dispose();
+    _disposeVlc();
+    _disposeMpv();
     super.dispose();
   }
 }
