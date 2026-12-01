@@ -28,6 +28,13 @@ void main() {
     });
   });
 
+  group('Motores de reproducción', () {
+    test('VLC y MPV están disponibles', () {
+      expect(PlaybackEngine.vlc.label, contains('VLC'));
+      expect(PlaybackEngine.mpv.label, contains('MPV'));
+    });
+  });
+
   group('Perfiles de reproducción', () {
     test('ofrece nombres y descripciones para los tres perfiles', () {
       expect(PlaybackProfile.batterySaver.label, 'Ahorro');
