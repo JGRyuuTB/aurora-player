@@ -1084,7 +1084,11 @@ class _VlcPlaybackSurface extends StatelessWidget {
                       ? VlcPlayer(
                           controller: app.vlcController,
                           backgroundColor: Colors.black,
-                          fit: VlcVideoFit.contain,
+                          fit: switch (app.fit) {
+                            BoxFit.contain => VlcVideoFit.contain,
+                            BoxFit.fill => VlcVideoFit.fill,
+                            _ => VlcVideoFit.cover,
+                          },
                         )
                       : Center(
                           child: FilledButton.icon(
@@ -1150,6 +1154,24 @@ class _VlcTransportBar extends StatelessWidget {
                       ),
                     ),
                     const Spacer(),
+                    PopupMenuButton<TrackEntry>(
+                      tooltip: 'Pista de audio',
+                      onSelected: (entry) => entry.onTap(),
+                      itemBuilder: (_) => [
+                        for (final entry in app.audioEntries())
+                          PopupMenuItem(value: entry, child: Text(entry.label)),
+                      ],
+                      child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.audiotrack_rounded)),
+                    ),
+                    PopupMenuButton<TrackEntry>(
+                      tooltip: 'Pista de subtítulos',
+                      onSelected: (entry) => entry.onTap(),
+                      itemBuilder: (_) => [
+                        for (final entry in app.subtitleEntries())
+                          PopupMenuItem(value: entry, child: Text(entry.label)),
+                      ],
+                      child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.closed_caption_rounded)),
+                    ),
                     IconButton(onPressed: app.pickSubtitle, icon: const Icon(Icons.subtitles_rounded)),
                     IconButton(
                       onPressed: app.toggleMute,
