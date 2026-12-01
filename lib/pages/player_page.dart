@@ -152,14 +152,13 @@ class _PlayerPageState extends State<PlayerPage> {
       autofocus: true,
       onKeyEvent: _handlePlayerKey,
       child: DropTarget(
-      onEnter: (_) => setState(() => _dropping = true),
-      onLeave: () => setState(() => _dropping = false),
-      onDrop: (d) {
+      onDragEntered: (_) => setState(() => _dropping = true),
+      onDragExited: (_) => setState(() => _dropping = false),
+      onDragDone: (d) {
         setState(() => _dropping = false);
-        final paths = d.items
-            .whereType<DropFileItem>()
-            .map((item) => item.localPath)
-            .whereType<String>()
+        final paths = d.files
+            .map((file) => file.path)
+            .where((path) => path.isNotEmpty)
             .toList();
         if (paths.isNotEmpty) app.openFiles(paths);
       },
