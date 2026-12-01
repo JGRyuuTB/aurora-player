@@ -1,5 +1,12 @@
 # Cambios
 
+## 2.0.93
+
+- Se sustituyen los indicadores circulares de carga compartidos por VLC y MPV por el indicador de formas dinámicas Material 3 Expressive.
+- Se añade selección de idioma persistente con detección automática del idioma de Windows y 19 opciones de idioma.
+- Se integra la localización estándar de Flutter para los componentes Material.
+
+
 ## 2.0.92
 
 - Se corrige la reproducción al abrir vídeos con el reproductor cerrado: el autoplay espera a que la salida de vídeo nativa esté realmente montada.

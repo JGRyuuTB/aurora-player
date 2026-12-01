@@ -1,5 +1,6 @@
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -64,6 +65,30 @@ Future<void> main(List<String> args) async {
     state.restoreSession();
   }
   state.checkUpdatesOnStart();
+}
+
+
+const _xlcLanguageCodes = <String>[
+  'es', 'en', 'pt', 'fr', 'de', 'it', 'nl', 'ru', 'uk', 'zh', 'zh_TW',
+  'ja', 'ko', 'ar', 'hi', 'tr', 'pl', 'id', 'vi',
+];
+
+const _xlcSupportedLocales = <Locale>[
+  Locale('es'), Locale('en'), Locale('pt'), Locale('fr'), Locale('de'),
+  Locale('it'), Locale('nl'), Locale('ru'), Locale('uk'),
+  Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
+  Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant', countryCode: 'TW'),
+  Locale('ja'), Locale('ko'), Locale('ar'), Locale('hi'), Locale('tr'),
+  Locale('pl'), Locale('id'), Locale('vi'),
+];
+
+Locale _localeFromCode(String code) {
+  if (code == 'zh_TW') {
+    return const Locale.fromSubtags(
+      languageCode: 'zh', scriptCode: 'Hant', countryCode: 'TW',
+    );
+  }
+  return Locale(code);
 }
 
 class XlcApp extends StatelessWidget {
@@ -144,6 +169,9 @@ class XlcApp extends StatelessWidget {
 
             return MaterialApp(
               title: 'XLC M3 Player',
+              locale: state.languageCode == 'system' ? null : _localeFromCode(state.languageCode),
+              supportedLocales: _xlcSupportedLocales,
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
               debugShowCheckedModeBanner: false,
               scaffoldMessengerKey: state.messengerKey,
               navigatorKey: state.navigatorKey,

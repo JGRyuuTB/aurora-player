@@ -5,6 +5,7 @@ import 'dart:ui' show FontFeature, ImageFilter;
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:expressive_m3/expressive_m3.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -197,14 +198,7 @@ class _PlayerPageState extends State<PlayerPage> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.4,
-                                  color: Colors.white,
-                                ),
-                              ),
+                              M3LoadingIndicator(size: 22, color: Colors.white),
                               const SizedBox(width: 14),
                               Text(
                                 'Abriendo archivo…',
@@ -612,7 +606,7 @@ class _PlayerPageState extends State<PlayerPage> {
                         color: cs.surfaceContainerHigh.withValues(alpha: 0.92),
                         shape: BoxShape.circle,
                       ),
-                      child: const CircularProgressIndicator(),
+                      child: M3LoadingIndicator(size: 34, color: cs.primary),
                     ),
                   ),
                 ),

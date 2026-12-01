@@ -99,6 +99,7 @@ String _trackLabel(String id, String? title, String? lang) {
 
 class AppState extends ChangeNotifier {
   AppState(this._prefs, this.systemAccent) {
+    languageCode = _prefs.getString('languageCode') ?? 'system';
     themeMode = ThemeMode.values[(_prefs.getInt('themeMode') ?? 0).clamp(0, 2).toInt()];
     paletteIndex =
         (_prefs.getInt('palette') ?? 0).clamp(0, kPalette.length - 1).toInt();
@@ -165,6 +166,7 @@ class AppState extends ChangeNotifier {
   }
 
   final SharedPreferences _prefs;
+  late String languageCode;
   late final Player player;
   late final VideoController controller;
   late final VlcPlayerController vlcController;
@@ -1134,6 +1136,13 @@ class AppState extends ChangeNotifier {
   }
 
   // ───────────────────────── Tema ─────────────────────────
+
+  void setLanguageCode(String code) {
+    if (languageCode == code) return;
+    languageCode = code;
+    _prefs.setString('languageCode', code);
+    notifyListeners();
+  }
 
   void setThemeMode(ThemeMode m) {
     themeMode = m;

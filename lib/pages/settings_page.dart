@@ -185,6 +185,56 @@ class SettingsPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text('Idioma de la aplicación', style: tt.titleMedium),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Elige el idioma de la interfaz. «Automático» utiliza el idioma configurado en Windows.',
+                      style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: app.languageCode,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.translate_rounded),
+                        border: OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'system', child: Text('Automático (Windows)')),
+                        DropdownMenuItem(value: 'es', child: Text('Español')),
+                        DropdownMenuItem(value: 'en', child: Text('English')),
+                        DropdownMenuItem(value: 'pt', child: Text('Português')),
+                        DropdownMenuItem(value: 'fr', child: Text('Français')),
+                        DropdownMenuItem(value: 'de', child: Text('Deutsch')),
+                        DropdownMenuItem(value: 'it', child: Text('Italiano')),
+                        DropdownMenuItem(value: 'nl', child: Text('Nederlands')),
+                        DropdownMenuItem(value: 'ru', child: Text('Русский')),
+                        DropdownMenuItem(value: 'uk', child: Text('Українська')),
+                        DropdownMenuItem(value: 'zh', child: Text('简体中文')),
+                        DropdownMenuItem(value: 'zh_TW', child: Text('繁體中文')),
+                        DropdownMenuItem(value: 'ja', child: Text('日本語')),
+                        DropdownMenuItem(value: 'ko', child: Text('한국어')),
+                        DropdownMenuItem(value: 'ar', child: Text('العربية')),
+                        DropdownMenuItem(value: 'hi', child: Text('हिन्दी')),
+                        DropdownMenuItem(value: 'tr', child: Text('Türkçe')),
+                        DropdownMenuItem(value: 'pl', child: Text('Polski')),
+                        DropdownMenuItem(value: 'id', child: Text('Bahasa Indonesia')),
+                        DropdownMenuItem(value: 'vi', child: Text('Tiếng Việt')),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) app.setLanguageCode(value);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text('Tema', style: tt.titleMedium),
                     const SizedBox(height: 12),
                     SegmentedButton<ThemeMode>(
