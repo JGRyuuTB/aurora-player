@@ -7,7 +7,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:media_metadata/media_metadata.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:window_manager/window_manager.dart';
+import 'package:window_manager/legacy.dart';
 import 'package:vlc_player/vlc_player.dart';
 
 import 'pages/settings_page.dart' show showUpdateDialog;
@@ -519,28 +519,27 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> pickAndOpen() async {
-    final r = await FilePicker.platform.pickFiles(
+    final files = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: kMediaExtensions,
-      allowMultiple: true,
     );
-    final paths = r?.files.map((f) => f.path).whereType<String>().toList();
-    if (paths != null && paths.isNotEmpty) await openFiles(paths);
+    final paths = files.map((f) => f.path).whereType<String>().toList();
+    if (paths.isNotEmpty) await openFiles(paths);
   }
 
   Future<void> pickAndAdd() async {
-    final r = await FilePicker.platform.pickFiles(
+    final files = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: kMediaExtensions,
-      allowMultiple: true,
     );
-    final paths = r?.files.map((f) => f.path).whereType<String>().toList();
-    if (paths != null && paths.isNotEmpty) await openFiles(paths, append: true);
+    final paths = files.map((f) => f.path).whereType<String>().toList();
+    if (paths.isNotEmpty) await openFiles(paths, append: true);
   }
 
   Future<List<String>> _scanFolder() async {
-    final dir = await FilePicker.platform.getDirectoryPath();
-    if (dir == null) return [];
+    final selectedDirectory = await FilePicker.pickDirectory();
+    final dir = selectedDirectory?.toFilePath();
+    if (dir == null || dir.isEmpty) return [];
     final files = <String>[];
     try {
       await for (final entity in Directory(dir).list(
@@ -1276,11 +1275,11 @@ class AppState extends ChangeNotifier {
       : [for (final t in player.state.tracks.subtitle) TrackEntry(_trackLabel(t.id, t.title, t.language), player.state.track.subtitle.id == t.id, () => player.setSubtitleTrack(t))];
 
   Future<void> pickSubtitle() async {
-    final r = await FilePicker.platform.pickFiles(
+    final file = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: const ['srt', 'ass', 'ssa', 'vtt', 'sub'],
     );
-    final path = r?.files.single.path;
+    final path = file?.path;
     if (path != null) {
       if (isVlcEngine) {
         await vlcController.addSubtitle(Uri.file(path));

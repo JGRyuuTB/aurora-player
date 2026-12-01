@@ -189,7 +189,8 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _addFolder() async {
-    final selected = await FilePicker.platform.getDirectoryPath();
+    final selectedDirectory = await FilePicker.pickDirectory();
+    final selected = selectedDirectory?.toFilePath();
     if (!mounted || selected == null || selected.isEmpty || _roots.contains(selected)) return;
     setState(() => _roots.add(selected));
     await _saveRoots();
@@ -208,10 +209,8 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _changeCover(_LibraryGroup group) async {
-    final selected = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-    );
-    final path = selected?.files.isNotEmpty == true ? selected!.files.first.path : null;
+    final selected = await FilePicker.pickFile(type: FileType.image);
+    final path = selected?.path;
     if (!mounted || path == null || path.isEmpty) return;
     _covers[group.path] = path;
     await _saveCovers();
