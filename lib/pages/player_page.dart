@@ -702,74 +702,45 @@ class _PlayerPageState extends State<PlayerPage> {
       color: cs.onSurfaceVariant,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    return StreamBuilder<Duration>(
-      stream: p.stream.duration,
-      initialData: p.state.duration,
-      builder: (_, ds) {
-        final dur = ds.data ?? Duration.zero;
-        final max = dur.inMilliseconds > 0 ? dur.inMilliseconds.toDouble() : 1.0;
-        return StreamBuilder<Duration>(
-          stream: p.stream.position,
-          initialData: p.state.position,
-          builder: (_, ps) {
-            final pos = ps.data ?? Duration.zero;
-            return StreamBuilder<Duration>(
-              stream: p.stream.buffer,
-              initialData: p.state.buffer,
-              builder: (_, bs) {
-                final buf = (bs.data ?? Duration.zero).inMilliseconds.toDouble();
-                final value = (_scrub ?? pos.inMilliseconds.toDouble())
-                    .clamp(0.0, max)
-                    .toDouble();
-                return Row(
-                  children: [
-                    SizedBox(
-                      width: 64,
-                      child: Text(
-                          fmtDuration(Duration(milliseconds: value.round())),
-                          style: style),
-                    ),
-                    Expanded(
-                      child: M3Slider(
-                        key: ValueKey(app.progressStyle),
-                        style: app.progressStyle,
-                        height: _compact ? 28 : 40,
-                        wavy: app.progressStyle == ProgressStyle.wave,
-                        active: app.playing,
-                        value: value,
-                        max: max,
-                        buffered: buf,
-                        onChangeStart: (_) => _scrubTimer?.cancel(),
-                        onChanged: (v) {
-                          setState(() => _scrub = v);
-                          _poke();
-                        },
-                        onChangeEnd: (v) {
-                          p.seek(Duration(milliseconds: v.round()));
-                          _scrubTimer?.cancel();
-                          _scrubTimer = Timer(
-                            const Duration(milliseconds: 450),
-                            () {
-                              if (mounted) setState(() => _scrub = null);
-                            },
-                          );
-                        },
-                        labelBuilder: (v) =>
-                            fmtDuration(Duration(milliseconds: v.round())),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 64,
-                      child: Text(fmtDuration(dur),
-                          textAlign: TextAlign.end, style: style),
-                    ),
-                  ],
-                );
-              },
-            );
+    Widget row(Duration pos, Duration dur, Duration buffered) {
+      final max = dur.inMilliseconds > 0 ? dur.inMilliseconds.toDouble() : 1.0;
+      final value = (_scrub ?? pos.inMilliseconds.toDouble()).clamp(0.0, max).toDouble();
+      return Row(children: [
+        SizedBox(width: 64, child: Text(fmtDuration(Duration(milliseconds: value.round())), style: style)),
+        Expanded(child: M3Slider(
+          key: ValueKey(app.progressStyle), style: app.progressStyle,
+          height: _compact ? 28 : 40, wavy: app.progressStyle == ProgressStyle.wave,
+          active: app.playing, value: value, max: max,
+          buffered: buffered.inMilliseconds.toDouble(),
+          onChangeStart: (_) => _scrubTimer?.cancel(),
+          onChanged: (v) { setState(() => _scrub = v); _poke(); },
+          onChangeEnd: (v) {
+            app.seekTo(Duration(milliseconds: v.round()));
+            _scrubTimer?.cancel();
+            _scrubTimer = Timer(const Duration(milliseconds: 450), () {
+              if (mounted) setState(() => _scrub = null);
+            });
           },
-        );
-      },
+          labelBuilder: (v) => fmtDuration(Duration(milliseconds: v.round())),
+        )),
+        SizedBox(width: 64, child: Text(fmtDuration(dur), textAlign: TextAlign.end, style: style)),
+      ]);
+    }
+    if (app.isVlcEngine) {
+      return ValueListenableBuilder<VlcPlayerValue>(
+        valueListenable: app.vlcController,
+        builder: (_, value, __) => row(value.position, value.duration, Duration.zero),
+      );
+    }
+    return StreamBuilder<Duration>(
+      stream: p.stream.duration, initialData: p.state.duration,
+      builder: (_, ds) => StreamBuilder<Duration>(
+        stream: p.stream.position, initialData: p.state.position,
+        builder: (_, ps) => StreamBuilder<Duration>(
+          stream: p.stream.buffer, initialData: p.state.buffer,
+          builder: (_, bs) => row(ps.data ?? Duration.zero, ds.data ?? Duration.zero, bs.data ?? Duration.zero),
+        ),
+      ),
     );
   }
 
@@ -786,18 +757,14 @@ class _PlayerPageState extends State<PlayerPage> {
     final fs = app.fullscreen;
 
     final transport = <Widget>[
-      StreamBuilder<bool>(
-        stream: p.stream.playing,
-        initialData: p.state.playing,
-        builder: (_, s) {
-          final playing = s.data ?? false;
-          return MorphPlayButton(
-            playing: playing,
-            size: _compact ? 42 : 56,
-            tooltip: playing ? 'Pausa (Espacio)' : 'Reproducir (Espacio)',
-            onPressed: app.togglePlay,
-          );
-        },
+      ListenableBuilder(
+        listenable: app,
+        builder: (_, __) => MorphPlayButton(
+          playing: app.playing,
+          size: _compact ? 42 : 56,
+          tooltip: app.playing ? 'Pausa (Espacio)' : 'Reproducir (Espacio)',
+          onPressed: app.togglePlay,
+        ),
       ),
       IconButton(
         tooltip: 'Anterior (P)',
