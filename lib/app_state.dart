@@ -145,23 +145,22 @@ class AppState extends ChangeNotifier {
     player.setVolume(volume);
     player.setPitch(audioPitch);
     _subs.addAll([
-      player.stream.playlist.listen(_onPlaylist),
+      player.stream.playlist.listen((value) { if (!isVlcEngine) _onPlaylist(value); }),
       player.stream.playing.listen((v) {
+        if (isVlcEngine) return;
         playing = v;
         if (!v) { _lastPositionSaveBucket = -1; _savePlaybackPosition(player.state.position); }
         notifyListeners();
       }),
-      player.stream.tracks.listen((_) => notifyListeners()),
-      player.stream.track.listen((_) => notifyListeners()),
-      player.stream.videoParams.listen((_) => notifyListeners()),
-      player.stream.audioParams.listen((_) => notifyListeners()),
-      player.stream.audioBitrate.listen((_) => notifyListeners()),
-      player.stream.rate.listen((_) => notifyListeners()),
-      player.stream.pitch.listen((_) => notifyListeners()),
-      player.stream.position.listen(_savePlaybackPosition),
-      player.stream.error.listen((message) {
-        toast('Error de reproducción: $message');
-      }),
+      player.stream.tracks.listen((_) { if (!isVlcEngine) notifyListeners(); }),
+      player.stream.track.listen((_) { if (!isVlcEngine) notifyListeners(); }),
+      player.stream.videoParams.listen((_) { if (!isVlcEngine) notifyListeners(); }),
+      player.stream.audioParams.listen((_) { if (!isVlcEngine) notifyListeners(); }),
+      player.stream.audioBitrate.listen((_) { if (!isVlcEngine) notifyListeners(); }),
+      player.stream.rate.listen((_) { if (!isVlcEngine) notifyListeners(); }),
+      player.stream.pitch.listen((_) { if (!isVlcEngine) notifyListeners(); }),
+      player.stream.position.listen((position) { if (!isVlcEngine) _savePlaybackPosition(position); }),
+      player.stream.error.listen((message) { if (!isVlcEngine) toast('Error de reproducción: $message'); }),
     ]);
   }
 
@@ -245,6 +244,7 @@ class AppState extends ChangeNotifier {
   late int subtitleBackgroundColor;
   XlcRepeat repeat = XlcRepeat.none;
   bool shuffle = false;
+  List<String>? _preShufflePlaylist;
   double volume = 100;
   double _lastVolume = 100;
 
@@ -283,6 +283,7 @@ class AppState extends ChangeNotifier {
   }
 
   void _onVlcChanged() {
+    if (!isVlcEngine) return;
     final value = vlcController.value;
     playing = value.isPlaying;
     if (!playing) {
@@ -342,6 +343,7 @@ class AppState extends ChangeNotifier {
       final paths = List<String>.of(playlist);
       final selectedIndex = index.clamp(0, paths.isEmpty ? 0 : paths.length - 1).toInt();
       final wasPlaying = playing;
+      final rate = previousEngine == PlaybackEngine.vlc ? vlcController.value.playbackSpeed : player.state.rate;
       final position = previousEngine == PlaybackEngine.vlc
           ? vlcController.value.position
           : player.state.position;
@@ -356,6 +358,7 @@ class AppState extends ChangeNotifier {
       playbackEngine = value;
       isOpening = true;
       _vlcTrackRequestId++;
+      _loadingVlcTracks = false;
       _vlcTrackPath = null;
       _vlcAudioTracks.clear();
       _vlcSubtitleTracks.clear();
@@ -386,6 +389,9 @@ class AppState extends ChangeNotifier {
               !await _waitForVideoSurfaceReady(path: path, requestId: _openRequestId)) {
             throw TimeoutException('La salida de vídeo VLC no se inicializó a tiempo');
           }
+          await vlcController.setVolume(volume.round());
+          await vlcController.setPlaybackSpeed(rate);
+          if (shuffle) await vlcController.shufflePlaylist();
           if (wasPlaying) await vlcController.play();
         } else {
           if (!isAudioFilePath(path) &&
@@ -396,6 +402,15 @@ class AppState extends ChangeNotifier {
             Playlist(paths.map((item) => Media(item)).toList(), index: selectedIndex),
             play: wasPlaying,
           );
+          await player.setVolume(volume);
+          await player.setPitch(audioPitch);
+          await player.setRate(rate);
+          await player.setPlaylistMode(switch (repeat) {
+            XlcRepeat.none => PlaylistMode.none,
+            XlcRepeat.all => PlaylistMode.loop,
+            XlcRepeat.one => PlaylistMode.single,
+          });
+          await player.setShuffle(shuffle);
           if (position > Duration.zero) await player.seek(position);
         }
         await _prefs.setInt('playbackEngine', value.index);
@@ -462,7 +477,7 @@ class AppState extends ChangeNotifier {
   // ───────────────────────── Lista de reproducción ─────────────────────────
 
   void _onPlaylist(Playlist pl) {
-    if (_stopped && pl.medias.isEmpty) return;
+    if (isVlcEngine || (_stopped && pl.medias.isEmpty)) return;
     final previousPath = currentPath;
     playlist = pl.medias.map((m) => m.uri).toList();
     index = pl.index;
@@ -855,9 +870,10 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  Future<void> seekTo(Duration position) async {
+  Future<void> seekTo(Duration position) => _enqueuePlayerOperation(() async {
+    if (currentPath == null) return;
     if (isVlcEngine) { await vlcController.seekTo(position); } else { await player.seek(position); }
-  }
+  });
 
   // ───────────────────────── Volumen / velocidad ─────────────────────────
 
@@ -952,8 +968,37 @@ class AppState extends ChangeNotifier {
 
   Future<void> toggleShuffle() => _enqueuePlayerOperation(() async {
     final nextShuffle = !shuffle;
-    if (isVlcEngine) {
-      if (nextShuffle) await vlcController.shufflePlaylist();
+    if (isVlcEngine && playlist.isNotEmpty && currentPath != null) {
+      final position = vlcController.value.position;
+      final wasPlaying = playing;
+      if (nextShuffle) {
+        _preShufflePlaylist = List<String>.of(playlist);
+        await vlcController.shufflePlaylist();
+      } else {
+        final original = _preShufflePlaylist;
+        if (original != null && original.isNotEmpty) {
+          final found = original.indexOf(currentPath!);
+          final selectedIndex = found < 0 ? 0 : found;
+          await vlcController.setPlaylist(
+            original.asMap().entries.map((entry) => VlcMediaSource(
+              uri: Uri.file(entry.value),
+              startPosition: entry.key == selectedIndex ? position : Duration.zero,
+            )).toList(),
+            initialIndex: selectedIndex,
+            autoPlay: wasPlaying,
+            autoAdvance: true,
+            loopMode: switch (repeat) {
+              XlcRepeat.none => VlcPlaylistLoopMode.none,
+              XlcRepeat.all => VlcPlaylistLoopMode.loopAll,
+              XlcRepeat.one => VlcPlaylistLoopMode.loopOne,
+            },
+          );
+        }
+        _preShufflePlaylist = null;
+      }
+    } else if (isVlcEngine) {
+      if (nextShuffle) _preShufflePlaylist = List<String>.of(playlist);
+      else _preShufflePlaylist = null;
     } else {
       await player.setShuffle(nextShuffle);
     }

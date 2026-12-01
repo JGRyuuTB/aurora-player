@@ -53,7 +53,7 @@ class CreditsPage extends StatelessWidget {
                     const SizedBox(width: 12),
                     Text('XLC M3 Player', style: tt.titleLarge),
                     const Spacer(),
-                    Text('v2.0.89', style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant)),
+                    Text('v2.0.96', style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant)),
                   ]),
                   const SizedBox(height: 18),
                   Expanded(

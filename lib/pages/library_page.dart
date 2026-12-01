@@ -174,7 +174,7 @@ class _LibraryPageState extends State<LibraryPage> {
       if (!mounted || generation != _scanGeneration) return;
       setState(() {
         _groups = result;
-        _error = scanErrors.isEmpty ? null : scanErrors.take(3).join('\\n');
+        _error = scanErrors.isEmpty ? null : scanErrors.take(3).join('\n');
       });
     } catch (error) {
       if (!mounted || generation != _scanGeneration) return;
@@ -190,7 +190,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _addFolder() async {
     final selected = await FilePicker.platform.getDirectoryPath();
-    if (selected == null || selected.isEmpty || _roots.contains(selected)) return;
+    if (!mounted || selected == null || selected.isEmpty || _roots.contains(selected)) return;
     setState(() => _roots.add(selected));
     await _saveRoots();
     await _scan();
@@ -212,8 +212,8 @@ class _LibraryPageState extends State<LibraryPage> {
       type: FileType.image,
       allowMultiple: false,
     );
-    final path = selected?.files.single.path;
-    if (path == null || path.isEmpty) return;
+    final path = selected?.files.isNotEmpty == true ? selected!.files.first.path : null;
+    if (!mounted || path == null || path.isEmpty) return;
     _covers[group.path] = path;
     await _saveCovers();
     await _scan();

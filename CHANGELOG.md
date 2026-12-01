@@ -1,3 +1,11 @@
+## 2.0.96
+- Aísla los eventos de VLC y MPV para que el motor inactivo no sobrescriba el estado global.
+- Sincroniza volumen, velocidad, pitch, repetición y aleatorio al cambiar de motor.
+- Recupera el orden original de la lista al desactivar el aleatorio en VLC.
+- Corrige la prioridad de atajos con Ctrl y los mensajes de error de la biblioteca.
+- Endurece el actualizador con comparación SemVer y límites para respuestas y descargas.
+- Amplía las pruebas de versiones y añade análisis estático al CI.
+
 ## 2.0.95
 - Serializa los cambios de motor y la restauración de sesión con las operaciones de reproducción.
 - Evita aplicar metadatos de pistas VLC de un archivo anterior.

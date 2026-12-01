@@ -94,15 +94,31 @@ class _PlayerPageState extends State<PlayerPage> {
     final focused = FocusManager.instance.primaryFocus?.context?.widget;
     if (focused is EditableText) return KeyEventResult.ignored;
     final key = event.logicalKey;
-    final control = HardwareKeyboard.instance.isControlPressed;
-    if (control && key == LogicalKeyboardKey.keyL) {
-      app.setShowPlaylist(!app.showPlaylist);
+    final keyboard = HardwareKeyboard.instance;
+    final control = keyboard.isControlPressed;
+    final shift = keyboard.isShiftPressed;
+    if (control) {
+      if (key == LogicalKeyboardKey.keyO && shift) {
+        app.pickAndAdd();
+      } else if (key == LogicalKeyboardKey.keyO) {
+        app.pickAndOpen();
+      } else if (key == LogicalKeyboardKey.keyF) {
+        app.pickFolderAndOpen();
+      } else if (key == LogicalKeyboardKey.keyL) {
+        app.setShowPlaylist(!app.showPlaylist);
+      } else if (key == LogicalKeyboardKey.keyH) {
+        app.toggleMinimal();
+      } else if (key == LogicalKeyboardKey.keyP) {
+        showSettingsDialog(context, app);
+      } else {
+        return KeyEventResult.ignored;
+      }
     } else if (key == LogicalKeyboardKey.space) {
       app.togglePlay();
     } else if (key == LogicalKeyboardKey.arrowRight) {
-      app.seekBy(HardwareKeyboard.instance.isShiftPressed ? 60 : 5);
+      app.seekBy(shift ? 60 : 5);
     } else if (key == LogicalKeyboardKey.arrowLeft) {
-      app.seekBy(HardwareKeyboard.instance.isShiftPressed ? -60 : -5);
+      app.seekBy(shift ? -60 : -5);
     } else if (key == LogicalKeyboardKey.arrowUp) {
       app.volumeBy(5);
     } else if (key == LogicalKeyboardKey.arrowDown) {

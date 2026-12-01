@@ -10,6 +10,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: xlc-m3-player-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: windows-latest
@@ -43,6 +47,9 @@ jobs:
 
       - name: Dependencias
         run: flutter pub get
+
+      - name: Análisis estático
+        run: flutter analyze
 
       - name: Pruebas automatizadas
         run: flutter test

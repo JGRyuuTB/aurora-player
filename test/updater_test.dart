@@ -22,5 +22,20 @@ void main() {
     test('no considera una versión anterior como actualización', () {
       expect(Updater.isNewer('1.5.8', '1.5.9'), isFalse);
     });
+
+    test('una versión estable es posterior a su pre-release', () {
+      expect(Updater.isNewer('2.0.0', '2.0.0-rc.1'), isTrue);
+      expect(Updater.isNewer('2.0.0-rc.1', '2.0.0'), isFalse);
+    });
+
+    test('compara identificadores pre-release numéricos', () {
+      expect(Updater.isNewer('2.0.0-rc.10', '2.0.0-rc.2'), isTrue);
+      expect(Updater.isNewer('2.0.0-rc.2', '2.0.0-rc.10'), isFalse);
+    });
+
+    test('ignora build metadata y rechaza versiones inválidas', () {
+      expect(Updater.isNewer('2.0.0+build.2', '2.0.0+build.1'), isFalse);
+      expect(Updater.isNewer('2.0.x', '2.0.0'), isFalse);
+    });
   });
 }
