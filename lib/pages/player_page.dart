@@ -79,7 +79,6 @@ class _PlayerPageState extends State<PlayerPage> {
     });
   }
 
-  @override
   KeyEventResult _handlePlayerKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final focused = FocusManager.instance.primaryFocus?.context?.widget;
@@ -121,6 +120,7 @@ class _PlayerPageState extends State<PlayerPage> {
     return KeyEventResult.handled;
   }
 
+  @override
   Widget build(BuildContext context) {
     if (app.isVlcEngine) {
       return Focus(autofocus: true, onKeyEvent: _handlePlayerKey,
