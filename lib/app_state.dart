@@ -242,7 +242,7 @@ class AppState extends ChangeNotifier {
       _savePlaybackPosition(value.position);
     }
     final sources = vlcController.playlist;
-    if (sources.isNotEmpty) {
+    if (sources.isNotEmpty && !_stopped) {
       playlist = sources.map((source) => source.uri.scheme == 'file' ? source.uri.toFilePath() : source.uri.toString()).toList();
       index = vlcController.playlistIndex.clamp(0, playlist.length - 1).toInt();
       currentPath = playlist[index];
@@ -271,6 +271,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> setPlaybackEngine(PlaybackEngine value) async {
     if (playbackEngine == value) return;
+    final previousEngine = playbackEngine;
     final path = currentPath;
     final wasPlaying = playing;
     final position = isVlcEngine ? vlcController.value.position : player.state.position;
@@ -299,6 +300,8 @@ class AppState extends ChangeNotifier {
         }
         toast('Motor cambiado a ${value.label}');
       } catch (error) {
+        playbackEngine = previousEngine;
+        await _prefs.setInt('playbackEngine', previousEngine.index);
         toast('No se pudo cambiar el motor: $error');
       } finally {
         isOpening = false;
@@ -521,8 +524,15 @@ class AppState extends ChangeNotifier {
   Future<void> _playIndexNow(int i) async {
     if (i < 0 || i >= playlist.length) return;
     if (isVlcEngine) {
-      _stopped = false;
-      await vlcController.jumpTo(i);
+      if (_stopped || !vlcController.isAttached) {
+        _stopped = false;
+        await vlcController.setPlaylist(
+          playlist.map((path) => VlcMediaSource(uri: Uri.file(path))).toList(),
+          initialIndex: i, autoPlay: true, autoAdvance: true,
+        );
+      } else {
+        await vlcController.jumpTo(i);
+      }
     } else if (_stopped || player.state.playlist.medias.isEmpty) {
       _stopped = false;
       await player.open(Playlist(playlist.map((e) => Media(e)).toList(), index: i));
