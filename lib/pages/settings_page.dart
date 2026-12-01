@@ -165,6 +165,50 @@ class ShortcutsList extends StatelessWidget {
   }
 }
 
+class _EngineStatusRow extends StatelessWidget {
+  const _EngineStatusRow({
+    required this.icon,
+    required this.name,
+    required this.status,
+    required this.active,
+  });
+
+  final IconData icon;
+  final String name;
+  final String status;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isOff = status == 'Apagado';
+    final color = isOff ? cs.onSurfaceVariant : (active ? cs.primary : cs.tertiary);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          Icon(icon, size: 19, color: color),
+          const SizedBox(width: 10),
+          Expanded(child: Text(name, style: Theme.of(context).textTheme.bodyMedium)),
+          Text(
+            status,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Icon(
+            isOff ? Icons.power_settings_new_rounded : Icons.check_circle_rounded,
+            size: 16,
+            color: color,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key, required this.app});
   final AppState app;
@@ -342,6 +386,21 @@ class SettingsPage extends StatelessWidget {
                       subtitle: const Text('Desactivado: solo se inicia el motor seleccionado. El otro se inicializa cuando lo cambies.'),
                       value: app.startBothEngines,
                       onChanged: app.setStartBothEngines,
+                    ),
+                    const SizedBox(height: 8),
+                    Text('Estado de los motores', style: tt.titleSmall),
+                    const SizedBox(height: 6),
+                    _EngineStatusRow(
+                      icon: Icons.movie_rounded,
+                      name: 'VLC (libVLC)',
+                      status: app.engineRuntimeStatus(PlaybackEngine.vlc),
+                      active: app.isVlcEngine,
+                    ),
+                    _EngineStatusRow(
+                      icon: Icons.play_circle_outline_rounded,
+                      name: 'MPV (libmpv)',
+                      status: app.engineRuntimeStatus(PlaybackEngine.mpv),
+                      active: !app.isVlcEngine,
                     ),
                     const Divider(height: 28),
                     Text('Rendimiento y consumo', style: tt.titleMedium),

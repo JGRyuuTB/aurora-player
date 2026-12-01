@@ -155,6 +155,19 @@ class AppState extends ChangeNotifier {
   late PlaybackEngine playbackEngine;
   late bool startBothEngines;
   bool get isVlcEngine => playbackEngine == PlaybackEngine.vlc;
+  bool get isVlcInitialized => _vlcController != null;
+  bool get isMpvInitialized => _player != null && _controller != null;
+
+  /// Estado de inicialización de cada motor sin forzar su creación.
+  String engineRuntimeStatus(PlaybackEngine engine) {
+    final selected = playbackEngine == engine;
+    final initialized = engine == PlaybackEngine.vlc
+        ? isVlcInitialized
+        : isMpvInitialized;
+    if (selected && initialized) return 'Activo';
+    if (initialized) return 'Encendido · en espera';
+    return 'Apagado';
+  }
   final List<VlcTrackDescription> _vlcAudioTracks = [];
   final List<VlcTrackDescription> _vlcSubtitleTracks = [];
   int _vlcTrackRequestId = 0;
