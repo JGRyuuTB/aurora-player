@@ -271,6 +271,21 @@ class SettingsPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text('Motor de reproducción', style: tt.titleMedium),
+                    const SizedBox(height: 6),
+                    Text('VLC es el motor predeterminado; MPV sigue disponible como alternativa.', style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                    const SizedBox(height: 12),
+                    SegmentedButton<PlaybackEngine>(
+                      segments: const [
+                        ButtonSegment(value: PlaybackEngine.vlc, label: Text('VLC')),
+                        ButtonSegment(value: PlaybackEngine.mpv, label: Text('MPV')),
+                      ],
+                      selected: {app.playbackEngine},
+                      onSelectionChanged: (values) => app.setPlaybackEngine(values.first),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(app.playbackEngine.description, style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                    const Divider(height: 28),
                     Text('Rendimiento y consumo', style: tt.titleMedium),
                     const SizedBox(height: 6),
                     Text('Elige cómo administrar la caché y las animaciones. La calidad y los fotogramas del vídeo se mantienen.', style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
@@ -627,7 +642,7 @@ class SettingsPage extends StatelessWidget {
                     const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
                 leading: const Icon(Icons.info_outline_rounded),
                 title: const Text('Acerca de XLC M3 Player'),
-                subtitle: const Text('Flutter · Material 3 · libmpv (media_kit)'),
+                subtitle: const Text('Flutter · Material 3 · VLC (libVLC) + MPV (libmpv)'),
                 onTap: () => showAboutDialog(
                   context: context,
                   applicationName: 'XLC M3 Player',
