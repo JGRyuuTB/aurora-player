@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -29,10 +31,28 @@ Future<Color?> _loadAccent(SharedPreferences prefs) async {
   return cached != null ? Color(cached) : null;
 }
 
+/// El instalador escribe `install.id` junto al .exe solo en instalaciones
+/// nuevas (el desinstalador lo elimina con la carpeta). Si difiere del guardado
+/// en las preferencias, es una instalación distinta: se vuelve a mostrar la
+/// bienvenida aunque queden preferencias antiguas en %APPDATA%.
+Future<void> _syncInstallId(SharedPreferences prefs) async {
+  try {
+    final dir = File(Platform.resolvedExecutable).parent.path;
+    final file = File('$dir${Platform.pathSeparator}install.id');
+    if (!await file.exists()) return;
+    final id = (await file.readAsString()).trim();
+    if (id.isEmpty || prefs.getString('installId') == id) return;
+    await prefs.remove('onboarded');
+    await prefs.remove('creditsSeen');
+    await prefs.setString('installId', id);
+  } catch (_) {}
+}
+
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
+  await _syncInstallId(prefs);
   final accent = await _loadAccent(prefs);
   await windowManager.ensureInitialized();
 

@@ -1,3 +1,10 @@
+## 3.9.89
+- Indicador de carga unificado: círculo y barra de buffering idénticos en MPV y VLC (VLC usa el estado de `VlcPlayerValue`).
+- Estilo de subtítulos (tamaño, color, fondo) aplicado también en VLC con las funciones que expone `vlc_player`; MPV conserva el estilo completo.
+- Pantalla de bienvenida: el instalador marca cada instalación nueva (`install.id`) y la app reinicia bienvenida/créditos al detectar una instalación distinta; el desinstalador ahora borra la carpeta real de preferencias (`com.aurora\XLC M3 Player`).
+- Animaciones suaves de entrada en la biblioteca (se desactivan con «reducir animaciones» del sistema).
+- Revisión de exclusión mutua MPV/VLC: ningún callback de VLC puede encender MPV ni recrear VLC.
+
 ## 2.1.0
 - Espera a que Flutter monte la vista VLC antes de enviar `setPlaylist`, evitando una carrera de inicialización al abrir vídeos o cambiar desde MPV. Amplía a 30 segundos la espera de la superficie nativa como margen para equipos lentos y mejora el diagnóstico del timeout.
 - Actualiza el mínimo de Dart a 3.14 y renueva las dependencias compatibles del reproductor, interfaz, selector de archivos y ventana.

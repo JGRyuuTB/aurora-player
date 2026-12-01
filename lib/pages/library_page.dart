@@ -268,11 +268,15 @@ class _LibraryPageState extends State<LibraryPage> {
                 separatorBuilder: (_, __) => const SizedBox(width: 8),
                 itemBuilder: (context, index) {
                   final root = _roots[index];
-                  return InputChip(
+                  return FadeSlideIn(
+                    key: ValueKey(root),
+                    index: index,
+                    from: const Offset(12, 0),
+                    child: InputChip(
                     avatar: const Icon(Icons.folder_rounded, size: 18),
                     label: Text(_basename(root)),
                     onDeleted: () => _removeFolder(root),
-                  );
+                  ));
                 },
               ),
             ),
@@ -328,7 +332,11 @@ class _LibraryPageState extends State<LibraryPage> {
                 itemCount: groups.length,
                 itemBuilder: (context, index) {
                   final group = groups[index];
-                  return Card(
+                  return FadeSlideIn(
+                    key: ValueKey('${group.title}|${group.files.isEmpty ? '' : group.files.first}'),
+                    index: index,
+                    from: const Offset(0, 18),
+                    child: Card(
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
                       onTap: () => widget.app.openFiles(group.files),
@@ -380,6 +388,7 @@ class _LibraryPageState extends State<LibraryPage> {
                           ),
                         ],
                       ),
+                    ),
                     ),
                   );
                 },

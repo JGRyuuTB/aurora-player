@@ -1,6 +1,6 @@
 # XLC M3 Player
 
-**Versión 2.8.91** · Reproductor multimedia para Windows.
+**Versión 3.9.89** · Reproductor multimedia para Windows.
 
 Reproductor de video para Windows hecho con **Flutter + Material Design 3**
 y motores de reproducción **VLC/libVLC** (predeterminado) y **libmpv** (vía `media_kit`), seleccionables desde Ajustes: MP4, MKV, AVI, WEBM, MOV, FLV y más, con aceleración por hardware.

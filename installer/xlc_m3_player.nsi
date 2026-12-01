@@ -90,6 +90,14 @@ Section "Install"
   SetOverwrite on
   File /r "${SRC}\*.*"
   File "/oname=app_icon.ico" "${ICON}"
+  ; Marca de instalación nueva: la app la usa para volver a mostrar la bienvenida.
+  ; Se conserva en actualizaciones OTA (el archivo ya existe) y se borra al desinstalar.
+  ${IfNot} ${FileExists} "$INSTDIR\install.id"
+    System::Call 'kernel32::GetSystemTimeAsFileTime(*l .r1)'
+    FileOpen $2 "$INSTDIR\install.id" w
+    FileWrite $2 "$1"
+    FileClose $2
+  ${EndIf}
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   ; Accesos directos (Escritorio y Menu Inicio)
@@ -175,6 +183,11 @@ Section "Uninstall"
   RMDir /r "$LOCALAPPDATA\com.aurora\xlc_m3_player"
   RMDir /r "$APPDATA\XLC M3 Player"
   RMDir /r "$LOCALAPPDATA\XLC M3 Player"
+  ; Carpeta real de shared_preferences: %APPDATA%\<CompanyName>\<ProductName>
+  RMDir /r "$APPDATA\com.aurora\XLC M3 Player"
+  RMDir /r "$LOCALAPPDATA\com.aurora\XLC M3 Player"
+  RMDir "$APPDATA\com.aurora"
+  RMDir "$LOCALAPPDATA\com.aurora"
   !insertmacro UnAssocExt ".mp4"
   !insertmacro UnAssocExt ".mkv"
   !insertmacro UnAssocExt ".avi"

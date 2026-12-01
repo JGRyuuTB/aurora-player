@@ -97,6 +97,23 @@ String _trackLabel(String id, String? title, String? lang) {
   return title ?? lang ?? 'Pista $id';
 }
 
+/// Buffering de VLC leído de `VlcPlayerValue` (misma señal visual que MPV).
+bool vlcValueBuffering(VlcPlayerValue value, {required bool hasMedia}) {
+  try {
+    if ((value as dynamic).isBuffering == true) return true;
+  } catch (_) {}
+  return hasMedia && !value.isReady;
+}
+
+/// Posición almacenada en búfer de VLC (cero si el plugin no la publica).
+Duration vlcValueBuffered(VlcPlayerValue value) {
+  try {
+    final buffered = (value as dynamic).bufferedPosition;
+    if (buffered is Duration) return buffered;
+  } catch (_) {}
+  return Duration.zero;
+}
+
 class AppState extends ChangeNotifier {
   AppState(this._prefs, this.systemAccent) {
     languageCode = _prefs.getString('languageCode') ?? 'system';
@@ -362,28 +379,44 @@ class AppState extends ChangeNotifier {
   }
 
   void _onVlcChanged() {
-    if (!isVlcEngine) return;
-    final value = vlcController.value;
+    final controller = _vlcController;
+    if (!isVlcEngine || controller == null) return;
+    final value = controller.value;
     playing = value.isPlaying;
     if (!playing) {
       _lastPositionSaveBucket = -1;
       _savePlaybackPosition(value.position);
     }
-    final sources = vlcController.playlist;
+    final sources = controller.playlist;
     if (sources.isNotEmpty && !_stopped) {
       playlist = sources.map((source) => source.uri.scheme == 'file' ? source.uri.toFilePath() : source.uri.toString()).toList();
-      index = (vlcController.playlistIndex ?? index).clamp(0, playlist.length - 1).toInt();
+      index = (controller.playlistIndex ?? index).clamp(0, playlist.length - 1).toInt();
       currentPath = playlist[index];
       if (_musicMetadataPath != currentPath) _loadMusicMetadata();
       windowManager.setTitle('${fileNameOf(currentPath!)} - XLC M3 Player');
-      if (value.isReady && vlcController.isAttached && !_vlcVolumeInitialized) {
+      if (value.isReady && controller.isAttached && !_vlcVolumeInitialized) {
         _vlcVolumeInitialized = true;
-        vlcController.setVolume((_prefs.getDouble('volume') ?? 100).round());
+        controller.setVolume((_prefs.getDouble('volume') ?? 100).round());
+        _applyVlcSubtitleStyle();
       }
       if (value.isReady && _vlcTrackPath != currentPath) _refreshVlcTracks();
       _savePlaybackPosition(value.position);
     }
     notifyListeners();
+  }
+
+  /// Aplica en VLC el tamaño y los colores de subtítulos con lo que exponga
+  /// `vlc_player`; si una función no existe en esta versión se ignora sin error.
+  void _applyVlcSubtitleStyle() {
+    final controller = _vlcController;
+    if (!isVlcEngine || controller == null) return;
+    final dynamic c = controller;
+    void tryCall(dynamic Function() call) {
+      Future<dynamic>.sync(call).catchError((Object _) => null);
+    }
+    tryCall(() => c.setSubtitleScale(subtitleFontSize / 24.0));
+    tryCall(() => c.setSubtitleColor(subtitleTextColor));
+    tryCall(() => c.setSubtitleBackgroundColor(subtitleBackgroundColor));
   }
 
   Future<void> _refreshVlcTracks() async {
@@ -401,6 +434,7 @@ class AppState extends ChangeNotifier {
       if (requestId != _vlcTrackRequestId || currentPath != path || !isVlcEngine) return;
       _vlcAudioTracks..clear()..addAll(audio);
       _vlcSubtitleTracks..clear()..addAll(subtitles);
+      _applyVlcSubtitleStyle();
       notifyListeners();
     } catch (_) {
       // Algunos formatos no publican metadatos de pistas.
@@ -535,6 +569,7 @@ class AppState extends ChangeNotifier {
       }
       await vlcController.setVolume(volume.round());
       await vlcController.setPlaybackSpeed(rate);
+      _applyVlcSubtitleStyle();
       if (shuffle) await vlcController.shufflePlaylist();
       if (play) await vlcController.play();
     } else {
@@ -1335,18 +1370,21 @@ class AppState extends ChangeNotifier {
   void setSubtitleFontSize(double value) {
     subtitleFontSize = value.clamp(14.0, 40.0).toDouble();
     _prefs.setDouble('subtitleFontSize', subtitleFontSize);
+    _applyVlcSubtitleStyle();
     notifyListeners();
   }
 
   void setSubtitleTextColor(int value) {
     subtitleTextColor = value;
     _prefs.setInt('subtitleTextColor', value);
+    _applyVlcSubtitleStyle();
     notifyListeners();
   }
 
   void setSubtitleBackgroundColor(int value) {
     subtitleBackgroundColor = value;
     _prefs.setInt('subtitleBackgroundColor', value);
+    _applyVlcSubtitleStyle();
     notifyListeners();
   }
 

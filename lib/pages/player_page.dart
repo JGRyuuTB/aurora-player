@@ -37,6 +37,24 @@ class _PlayerPageState extends State<PlayerPage> {
   bool get _compact => app.compactBars;
   Player get p => app.player;
 
+  /// Estado de buffering idéntico para ambos motores (misma UI, distinta fuente).
+  Widget _bufferingBuilder(Widget Function(bool buffering) build) {
+    if (app.isVlcEngine) {
+      return ValueListenableBuilder<VlcPlayerValue>(
+        valueListenable: app.vlcController,
+        builder: (_, value, __) => build(vlcValueBuffering(
+          value,
+          hasMedia: app.hasMedia && !app.switchingEngine,
+        )),
+      );
+    }
+    return StreamBuilder<bool>(
+      stream: p.stream.buffering,
+      initialData: p.state.buffering,
+      builder: (_, s) => build(s.data == true),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -576,18 +594,15 @@ class _PlayerPageState extends State<PlayerPage> {
                       ),
                     ),
             ),
-            // El indicador de buffer de MPV solo se consulta cuando ese motor está activo.
-            if (!app.isVlcEngine) Positioned(
+            // Indicador de carga unificado: barra + círculo iguales en MPV y VLC.
+            Positioned(
               top: 0,
               left: 0,
               right: 0,
               child: IgnorePointer(
-                child: StreamBuilder<bool>(
-                  stream: p.stream.buffering,
-                  initialData: p.state.buffering,
-                  builder: (_, s) => AnimatedSwitcher(
+                child: _bufferingBuilder((buffering) => AnimatedSwitcher(
                     duration: const Duration(milliseconds: 250),
-                    child: s.data == true
+                    child: buffering
                         ? const M3LinearProgress(
                             key: ValueKey('buf'), height: 10)
                         : const SizedBox(key: ValueKey('nobuf'), height: 10),
@@ -595,13 +610,10 @@ class _PlayerPageState extends State<PlayerPage> {
                 ),
               ),
             ),
-            if (!app.isVlcEngine) Center(
+            Center(
               child: IgnorePointer(
-                child: StreamBuilder<bool>(
-                  stream: p.stream.buffering,
-                  initialData: p.state.buffering,
-                  builder: (_, s) => AnimatedScale(
-                    scale: s.data == true ? 1 : 0,
+                child: _bufferingBuilder((buffering) => AnimatedScale(
+                    scale: buffering ? 1 : 0,
                     duration: const Duration(milliseconds: 250),
                     curve: Curves.easeOutBack,
                     child: Container(
@@ -916,7 +928,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (app.isVlcEngine) {
       return ValueListenableBuilder<VlcPlayerValue>(
         valueListenable: app.vlcController,
-        builder: (_, value, __) => row(value.position, value.duration, Duration.zero),
+        builder: (_, value, __) => row(value.position, value.duration, vlcValueBuffered(value)),
       );
     }
     return StreamBuilder<Duration>(
