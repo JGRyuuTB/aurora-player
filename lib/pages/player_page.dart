@@ -29,6 +29,7 @@ class _PlayerPageState extends State<PlayerPage> {
   Timer? _scrubTimer;
   String? _lastPath;
   bool _barHover = false;
+  bool? _lastPlaying;
   StreamSubscription<bool>? _playSub;
 
   AppState get app => widget.app;
@@ -63,6 +64,13 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   void _onApp() {
+    if (_lastPlaying != app.playing) {
+      _lastPlaying = app.playing;
+      if (app.playing) { _poke(); } else {
+        _hideTimer?.cancel();
+        if (!_overlay && mounted) setState(() => _overlay = true);
+      }
+    }
     if (app.currentPath != _lastPath) {
       _lastPath = app.currentPath;
       if (mounted) _poke();
@@ -73,7 +81,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (!_overlay) setState(() => _overlay = true);
     _hideTimer?.cancel();
     _hideTimer = Timer(const Duration(seconds: 3), () {
-      if (mounted && p.state.playing && !_barHover && _scrub == null) {
+      if (mounted && app.playing && !_barHover && _scrub == null) {
         setState(() => _overlay = false);
       }
     });
