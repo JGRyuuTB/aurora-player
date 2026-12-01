@@ -290,7 +290,10 @@ class AppState extends ChangeNotifier {
         if (value == PlaybackEngine.vlc) {
           await player.pause();
           await vlcController.setPlaylist(
-            playlist.map((path) => VlcMediaSource(uri: Uri.file(path))).toList(),
+            playlist.asMap().entries.map((entry) => VlcMediaSource(
+              uri: Uri.file(entry.value),
+              startPosition: entry.key == index ? position : Duration.zero,
+            )).toList(),
             initialIndex: index, autoPlay: wasPlaying, autoAdvance: true,
             loopMode: switch (repeat) {
               XlcRepeat.none => VlcPlaylistLoopMode.none,
@@ -298,7 +301,6 @@ class AppState extends ChangeNotifier {
               XlcRepeat.one => VlcPlaylistLoopMode.loopOne,
             },
           );
-          if (position > Duration.zero) await vlcController.seekTo(position);
         } else {
           await vlcController.pause();
           await player.open(Playlist(playlist.map((path) => Media(path)).toList(), index: index), play: wasPlaying);
@@ -838,7 +840,10 @@ class AppState extends ChangeNotifier {
       _stopped = false;
       if (isVlcEngine) {
         await vlcController.setPlaylist(
-          valid.map((path) => VlcMediaSource(uri: Uri.file(path))).toList(),
+          valid.asMap().entries.map((entry) => VlcMediaSource(
+            uri: Uri.file(entry.value),
+            startPosition: entry.key == savedIndex ? Duration(milliseconds: lastPosition) : Duration.zero,
+          )).toList(),
           initialIndex: savedIndex, autoPlay: false, autoAdvance: true,
         );
       } else {
@@ -849,8 +854,7 @@ class AppState extends ChangeNotifier {
       }
       if (resumePlayback) {
         if (lastPath == valid[savedIndex] && lastPosition > 0) {
-          if (isVlcEngine) { await vlcController.seekTo(Duration(milliseconds: lastPosition)); }
-          else { await player.seek(Duration(milliseconds: lastPosition)); }
+          if (!isVlcEngine) await player.seek(Duration(milliseconds: lastPosition));
         }
       }
       toast('Lista de reproducción restaurada');
