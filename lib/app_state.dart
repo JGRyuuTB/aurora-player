@@ -152,10 +152,33 @@ class AppState extends ChangeNotifier {
   VideoController? _controller;
   VlcPlayerController? _vlcController;
   late final int _cacheSize;
-  Player get player { _initializeMpv(); return _player!; }
-  VideoController get controller { _initializeMpv(); return _controller!; }
-  VlcPlayerController get vlcController { _initializeVlc(); return _vlcController!; }
+  // Exclusividad de motores: solo el motor ACTIVO puede crearse. Si algo pide
+  // el controlador del motor apagado es un error de programación, y falla en
+  // voz alta en vez de encender el otro motor en silencio.
+  Player get player {
+    if (isVlcEngine) throw StateError('MPV está apagado: VLC es el motor activo.');
+    _initializeMpv();
+    return _player!;
+  }
+  VideoController get controller {
+    if (isVlcEngine) throw StateError('MPV está apagado: VLC es el motor activo.');
+    _initializeMpv();
+    return _controller!;
+  }
+  VlcPlayerController get vlcController {
+    if (!isVlcEngine) throw StateError('VLC está apagado: MPV es el motor activo.');
+    _initializeVlc();
+    return _vlcController!;
+  }
   late PlaybackEngine playbackEngine;
+  /// true mientras se apaga un motor y se enciende el otro (la UI muestra negro).
+  bool switchingEngine = false;
+  /// Velocidad actual, igual para ambos motores y sin encender ninguno.
+  double get currentRate => isVlcEngine
+      ? (_vlcController?.value.playbackSpeed ?? 1.0)
+      : (_player?.state.rate ?? 1.0);
+  Object? _vlcAudioSelected;
+  Object? _vlcSubtitleSelected;
   bool get isVlcEngine => playbackEngine == PlaybackEngine.vlc;
   bool get isVlcInitialized => _vlcController != null;
   bool get isMpvInitialized => _player != null && _controller != null;
@@ -397,124 +420,76 @@ class AppState extends ChangeNotifier {
       final paths = List<String>.of(playlist);
       final selectedIndex = index.clamp(0, paths.isEmpty ? 0 : paths.length - 1).toInt();
       final wasPlaying = playing;
-      final rate = previousEngine == PlaybackEngine.vlc ? vlcController.value.playbackSpeed : player.state.rate;
+      final rate = currentRate;
       final position = previousEngine == PlaybackEngine.vlc
-          ? vlcController.value.position
-          : player.state.position;
-      if (value == PlaybackEngine.vlc) { _initializeVlc(); } else { _initializeMpv(); }
-      if (path == null || paths.isEmpty) {
-        playbackEngine = value;
-        await _prefs.setInt('playbackEngine', value.index);
-        if (previousEngine == PlaybackEngine.vlc) {
-          _disposeVlc();
-        } else {
-          _disposeMpv();
-        }
-        notifyListeners();
-        toast('Motor predeterminado: ${value.label}');
-        return;
+          ? (_vlcController?.value.position ?? Duration.zero)
+          : (_player?.state.position ?? Duration.zero);
+      final hasMedia = path != null && paths.isNotEmpty;
+
+      void turnOff(PlaybackEngine engine) {
+        if (engine == PlaybackEngine.vlc) { _disposeVlc(); } else { _disposeMpv(); }
+      }
+      void turnOn(PlaybackEngine engine) {
+        if (engine == PlaybackEngine.vlc) { _initializeVlc(); } else { _initializeMpv(); }
       }
 
+      // 1) Pausar y retirar el widget de vídeo del motor actual.
+      switchingEngine = true;
+      isOpening = hasMedia;
+      notifyListeners();
+      try {
+        if (previousEngine == PlaybackEngine.vlc) {
+          await _vlcController?.pause();
+        } else {
+          await _player?.pause();
+        }
+      } catch (_) {}
+      await WidgetsBinding.instance.endOfFrame;
+
+      // 2) APAGAR el motor anterior y, sin ningún hueco, ENCENDER el nuevo.
+      //    Nunca hay dos motores vivos a la vez.
+      turnOff(previousEngine);
       playbackEngine = value;
-      isOpening = true;
       _vlcTrackRequestId++;
       _vlcTrackPath = null;
       _vlcAudioTracks.clear();
       _vlcSubtitleTracks.clear();
+      _vlcAudioSelected = null;
+      _vlcSubtitleSelected = null;
+      turnOn(value);
+      switchingEngine = false;
+      await _prefs.setInt('playbackEngine', value.index);
       notifyListeners();
-      try {
-        if (previousEngine == PlaybackEngine.vlc) {
-          await vlcController.pause();
-        } else {
-          await player.pause();
-        }
 
-        if (value == PlaybackEngine.vlc) {
-          // La vista VLC solo se monta cuando hay un medio y el motor cambia.
-          // Esperamos al frame para que el controlador nativo esté adjunto
-          // antes de enviarle la lista.
-          await WidgetsBinding.instance.endOfFrame;
-          if (requestAtCall != _openRequestId) {
-            await _prefs.setInt('playbackEngine', value.index);
-            return;
-          }
-          await vlcController.setPlaylist(
-            paths.asMap().entries.map((entry) => VlcMediaSource(
-              uri: Uri.file(entry.value),
-              startPosition: entry.key == selectedIndex ? position : Duration.zero,
-            )).toList(),
-            initialIndex: selectedIndex,
-            autoPlay: false,
-            autoAdvance: true,
-            loopMode: switch (repeat) {
-              XlcRepeat.none => VlcPlaylistLoopMode.none,
-              XlcRepeat.all => VlcPlaylistLoopMode.loopAll,
-              XlcRepeat.one => VlcPlaylistLoopMode.loopOne,
-            },
-          );
-          if (!isAudioFilePath(path) &&
-              !await _waitForVideoSurfaceReady(path: path, requestId: _openRequestId)) {
-            throw TimeoutException('La salida de vídeo VLC no se inicializó a tiempo');
-          }
-          await vlcController.setVolume(volume.round());
-          await vlcController.setPlaybackSpeed(rate);
-          if (shuffle) await vlcController.shufflePlaylist();
-          if (wasPlaying) await vlcController.play();
-        } else {
-          if (!isAudioFilePath(path) &&
-              !await _waitForVideoSurfaceReady(path: path, requestId: _openRequestId)) {
-            throw TimeoutException('La textura de vídeo MPV no se inicializó a tiempo');
-          }
-          await player.open(
-            Playlist(paths.map((item) => Media(item)).toList(), index: selectedIndex),
-            play: wasPlaying,
-          );
-          await player.setVolume(volume);
-          await player.setPitch(audioPitch);
-          await player.setRate(rate);
-          await player.setPlaylistMode(switch (repeat) {
-            XlcRepeat.none => PlaylistMode.none,
-            XlcRepeat.all => PlaylistMode.loop,
-            XlcRepeat.one => PlaylistMode.single,
-          });
-          await player.setShuffle(shuffle);
-          if (position > Duration.zero) await player.seek(position);
-        }
-        await _prefs.setInt('playbackEngine', value.index);
-        // En modo de un solo motor, libera el anterior una vez que el nuevo
-        // ya restauró la sesión y confirmó que su superficie está disponible.
-        if (previousEngine == PlaybackEngine.vlc) {
-          _disposeVlc();
-        } else {
-          _disposeMpv();
-        }
+      if (!hasMedia) {
+        isOpening = false;
+        notifyListeners();
+        toast('Motor: ${value.label}');
+        return;
+      }
+
+      // 3) Restaurar la sesión en el motor nuevo.
+      try {
+        await WidgetsBinding.instance.endOfFrame; // deja montar el widget nuevo
+        if (requestAtCall != _openRequestId) return;
+        await _restoreSession(
+          engine: value, paths: paths, selectedIndex: selectedIndex,
+          position: position, rate: rate, play: wasPlaying, path: path,
+        );
         toast('Motor cambiado a ${value.label}');
       } catch (error) {
+        // Volver al motor anterior: apagar el nuevo y encender el viejo.
+        turnOff(value);
         playbackEngine = previousEngine;
+        turnOn(previousEngine);
         await _prefs.setInt('playbackEngine', previousEngine.index);
+        notifyListeners();
         try {
-          if (previousEngine == PlaybackEngine.vlc) {
-            await vlcController.setPlaylist(
-              paths.asMap().entries.map((entry) => VlcMediaSource(
-                uri: Uri.file(entry.value),
-                startPosition: entry.key == selectedIndex ? position : Duration.zero,
-              )).toList(),
-              initialIndex: selectedIndex,
-              autoPlay: wasPlaying,
-              autoAdvance: true,
-              loopMode: switch (repeat) {
-                XlcRepeat.none => VlcPlaylistLoopMode.none,
-                XlcRepeat.all => VlcPlaylistLoopMode.loopAll,
-                XlcRepeat.one => VlcPlaylistLoopMode.loopOne,
-              },
-            );
-          } else {
-            await player.open(
-              Playlist(paths.map((item) => Media(item)).toList(), index: selectedIndex),
-              play: wasPlaying,
-            );
-            if (position > Duration.zero) await player.seek(position);
-          }
+          await WidgetsBinding.instance.endOfFrame;
+          await _restoreSession(
+            engine: previousEngine, paths: paths, selectedIndex: selectedIndex,
+            position: position, rate: rate, play: wasPlaying, path: path,
+          );
         } catch (restoreError) {
           currentPath = null;
           playing = false;
@@ -522,10 +497,66 @@ class AppState extends ChangeNotifier {
         }
         toast('No se pudo cambiar el motor: $error');
       } finally {
+        switchingEngine = false;
         isOpening = false;
         notifyListeners();
       }
     });
+  }
+
+  /// Carga lista, posición, volumen y velocidad en el motor que está activo.
+  Future<void> _restoreSession({
+    required PlaybackEngine engine,
+    required List<String> paths,
+    required int selectedIndex,
+    required Duration position,
+    required double rate,
+    required bool play,
+    required String path,
+  }) async {
+    if (engine == PlaybackEngine.vlc) {
+      await vlcController.setPlaylist(
+        paths.asMap().entries.map((entry) => VlcMediaSource(
+          uri: Uri.file(entry.value),
+          startPosition: entry.key == selectedIndex ? position : Duration.zero,
+        )).toList(),
+        initialIndex: selectedIndex,
+        autoPlay: false,
+        autoAdvance: true,
+        loopMode: switch (repeat) {
+          XlcRepeat.none => VlcPlaylistLoopMode.none,
+          XlcRepeat.all => VlcPlaylistLoopMode.loopAll,
+          XlcRepeat.one => VlcPlaylistLoopMode.loopOne,
+        },
+      );
+      if (!isAudioFilePath(path) &&
+          !await _waitForVideoSurfaceReady(path: path, requestId: _openRequestId)) {
+        throw TimeoutException('La salida de vídeo VLC no se inicializó a tiempo');
+      }
+      await vlcController.setVolume(volume.round());
+      await vlcController.setPlaybackSpeed(rate);
+      if (shuffle) await vlcController.shufflePlaylist();
+      if (play) await vlcController.play();
+    } else {
+      if (!isAudioFilePath(path) &&
+          !await _waitForVideoSurfaceReady(path: path, requestId: _openRequestId)) {
+        throw TimeoutException('La textura de vídeo MPV no se inicializó a tiempo');
+      }
+      await player.open(
+        Playlist(paths.map((item) => Media(item)).toList(), index: selectedIndex),
+        play: play,
+      );
+      await player.setVolume(volume);
+      await player.setPitch(audioPitch);
+      await player.setRate(rate);
+      await player.setPlaylistMode(switch (repeat) {
+        XlcRepeat.none => PlaylistMode.none,
+        XlcRepeat.all => PlaylistMode.loop,
+        XlcRepeat.one => PlaylistMode.single,
+      });
+      await player.setShuffle(shuffle);
+      if (position > Duration.zero) await player.seek(position);
+    }
   }
 
   // ───────────────────────── Utilidades de interfaz ─────────────────────────
@@ -994,7 +1025,7 @@ class AppState extends ChangeNotifier {
   }
 
   void rateStep(int dir) {
-    final cur = isVlcEngine ? vlcController.value.playbackSpeed : player.state.rate;
+    final cur = currentRate;
     var i = 0;
     for (var k = 0; k < kSpeeds.length; k++) {
       if ((kSpeeds[k] - cur).abs() < (kSpeeds[i] - cur).abs()) i = k;
@@ -1337,11 +1368,11 @@ class AppState extends ChangeNotifier {
   // ───────────────────────── Pistas ─────────────────────────
 
   List<TrackEntry> audioEntries() => isVlcEngine
-      ? [for (final t in _vlcAudioTracks) TrackEntry(_trackLabel(t.id.toString(), t.name, t.language), false, () => vlcController.setAudioTrack(t.id))]
+      ? [for (final t in _vlcAudioTracks) TrackEntry(_trackLabel(t.id.toString(), t.name, t.language), _vlcAudioSelected == t.id, () { _vlcAudioSelected = t.id; vlcController.setAudioTrack(t.id); notifyListeners(); })]
       : [for (final t in player.state.tracks.audio) TrackEntry(_trackLabel(t.id, t.title, t.language), player.state.track.audio.id == t.id, () => player.setAudioTrack(t))];
 
   List<TrackEntry> subtitleEntries() => isVlcEngine
-      ? [for (final t in _vlcSubtitleTracks) TrackEntry(_trackLabel(t.id.toString(), t.name, t.language), false, () => vlcController.setSubtitleTrack(t.id))]
+      ? [for (final t in _vlcSubtitleTracks) TrackEntry(_trackLabel(t.id.toString(), t.name, t.language), _vlcSubtitleSelected == t.id, () { _vlcSubtitleSelected = t.id; vlcController.setSubtitleTrack(t.id); notifyListeners(); })]
       : [for (final t in player.state.tracks.subtitle) TrackEntry(_trackLabel(t.id, t.title, t.language), player.state.track.subtitle.id == t.id, () => player.setSubtitleTrack(t))];
 
   Future<void> pickSubtitle() async {

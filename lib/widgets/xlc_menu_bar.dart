@@ -91,7 +91,6 @@ class XlcMenuBar extends StatelessWidget {
 
   Widget _build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final p = app.player;
 
     return Material(
       color: cs.surfaceContainer,
@@ -208,7 +207,7 @@ class XlcMenuBar extends StatelessWidget {
                       for (final r in kSpeeds)
                         _item(context,
                             label: r == 1.0 ? 'Normal (1x)' : speedLabel(r),
-                            checked: (p.state.rate - r).abs() < 0.001,
+                            checked: (app.currentRate - r).abs() < 0.001,
                             onPressed: () => app.setRate(r)),
                       _div,
                       _item(context,

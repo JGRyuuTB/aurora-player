@@ -547,7 +547,9 @@ class _PlayerPageState extends State<PlayerPage> {
               behavior: HitTestBehavior.opaque,
               onTap: app.togglePlay,
               onDoubleTap: app.toggleFullscreen,
-              child: app.isVlcEngine
+              child: app.switchingEngine
+                  ? const ColoredBox(color: Colors.black)
+                  : app.isVlcEngine
                   ? VlcPlayer(
                       controller: app.vlcController,
                       backgroundColor: Colors.black,
@@ -1044,7 +1046,7 @@ class _PlayerPageState extends State<PlayerPage> {
       listenable: app,
       builder: (_, __) {
         final fs = app.fullscreen;
-        final rate = app.isVlcEngine ? app.vlcController.value.playbackSpeed : p.state.rate;
+        final rate = app.currentRate;
         final audio = app.audioEntries();
         final subs = app.subtitleEntries();
         Widget check(bool v) => v
@@ -1164,7 +1166,7 @@ class _PlayerPageState extends State<PlayerPage> {
     return ListenableBuilder(
       listenable: app,
       builder: (_, __) {
-        final rate = app.isVlcEngine ? app.vlcController.value.playbackSpeed : p.state.rate;
+        final rate = app.currentRate;
         return MenuAnchor(
           menuChildren: [
             for (final r in kSpeeds)
