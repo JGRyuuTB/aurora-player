@@ -75,7 +75,9 @@ class _PlaylistPanelState extends State<PlaylistPanel> {
                 ),
               ),
               AnimatedSwitcher(
-                duration: const Duration(milliseconds: 250),
+                duration: app.reduceMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 250),
                 transitionBuilder: (c, a) => FadeTransition(
                   opacity: a,
                   child: SizeTransition(sizeFactor: a, child: c),
@@ -122,7 +124,9 @@ class _PlaylistPanelState extends State<PlaylistPanel> {
               ),
               Expanded(
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 300),
+                  duration: app.reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 300),
                   switchInCurve: Curves.easeOutCubic,
                   transitionBuilder: (c, a) => FadeTransition(
                     opacity: a,
@@ -198,7 +202,9 @@ class _PlaylistPanelState extends State<PlaylistPanel> {
     final current = app.currentPath != null && i == app.index;
     return Material(
       color: current ? cs.secondaryContainer : Colors.transparent,
-      animationDuration: const Duration(milliseconds: 280),
+      animationDuration: app.reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 280),
       borderRadius: BorderRadius.circular(16),
       clipBehavior: Clip.antiAlias,
       child: ListTile(

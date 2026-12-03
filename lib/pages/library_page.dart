@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:expressive_m3/expressive_m3.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -281,120 +282,166 @@ class _LibraryPageState extends State<LibraryPage> {
                 },
               ),
             ),
-          if (_loading)
-            const Expanded(child: Center(child: CircularProgressIndicator()))
-          else if (groups.isEmpty)
-            Expanded(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 440),
-                  child: Padding(
-                    padding: const EdgeInsets.all(28),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.video_library_outlined, size: 64, color: cs.onSurfaceVariant),
-                        const SizedBox(height: 16),
-                        Text(
-                          _roots.isEmpty ? 'Añade una carpeta para crear tu biblioteca' : 'No se encontraron archivos multimedia',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          _roots.isEmpty
-                              ? 'XLC explorará las carpetas que elijas y agrupará los vídeos por carpeta.'
-                              : 'Comprueba que la carpeta contiene formatos compatibles o añade otra ubicación.',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
-                        ),
-                        if (_error != null) ...[
-                          const SizedBox(height: 12),
-                          Text(_error!, style: TextStyle(color: cs.error)),
-                        ],
-                        const SizedBox(height: 20),
-                        FilledButton.icon(onPressed: _addFolder, icon: const Icon(Icons.add_rounded), label: const Text('Añadir carpeta')),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            )
-          else
-            Expanded(
-              child: GridView.builder(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 220,
-                  mainAxisSpacing: 18,
-                  crossAxisSpacing: 18,
-                  childAspectRatio: 0.68,
-                ),
-                itemCount: groups.length,
-                itemBuilder: (context, index) {
-                  final group = groups[index];
-                  return FadeSlideIn(
-                    key: ValueKey('${group.title}|${group.files.isEmpty ? '' : group.files.first}'),
-                    index: index,
-                    from: const Offset(0, 18),
-                    child: Card(
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () => widget.app.openFiles(group.files),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                if (group.cover != null)
-                                  Image.file(File(group.cover!), fit: BoxFit.cover, errorBuilder: (_, __, ___) => _coverFallback(cs))
-                                else
-                                  _coverFallback(cs),
-                                Positioned(
-                                  top: 6,
-                                  right: 6,
-                                  child: Material(
-                                    color: Colors.black54,
-                                    borderRadius: BorderRadius.circular(24),
-                                    child: PopupMenuButton<String>(
-                                      tooltip: 'Opciones de carátula',
-                                      icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
-                                      onSelected: (value) { if (value == 'cover') _changeCover(group); },
-                                      itemBuilder: (_) => const [
-                                        PopupMenuItem(value: 'cover', child: Text('Cambiar carátula')),
-                                      ],
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: widget.app.reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 280),
+              switchInCurve: Curves.easeOutCubic,
+              child: _loading
+                  ? Center(
+                      key: const ValueKey('lib-loading'),
+                      child: ExpressiveLoadingIndicator(
+                        size: 42,
+                        color: cs.primary,
+                      ),
+                    )
+                  : groups.isEmpty
+                      ? Center(
+                          key: const ValueKey('lib-empty'),
+                          child: FadeSlideIn(
+                            from: const Offset(0, 18),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 440),
+                              child: Padding(
+                                padding: const EdgeInsets.all(28),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.video_library_outlined,
+                                        size: 64, color: cs.onSurfaceVariant),
+                                    const SizedBox(height: 16),
+                                    Text(
+                                      _roots.isEmpty
+                                          ? 'Añade una carpeta para crear tu biblioteca'
+                                          : 'No se encontraron archivos multimedia',
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context).textTheme.titleLarge,
                                     ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      _roots.isEmpty
+                                          ? 'XLC explorará las carpetas que elijas y agrupará los vídeos por carpeta.'
+                                          : 'Comprueba que la carpeta contiene formatos compatibles o añade otra ubicación.',
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(color: cs.onSurfaceVariant),
+                                    ),
+                                    if (_error != null) ...[
+                                      const SizedBox(height: 12),
+                                      Text(_error!, style: TextStyle(color: cs.error)),
+                                    ],
+                                    const SizedBox(height: 20),
+                                    FilledButton.icon(
+                                        onPressed: _addFolder,
+                                        icon: const Icon(Icons.add_rounded),
+                                        label: const Text('Añadir carpeta')),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      : GridView.builder(
+                          key: const ValueKey('lib-grid'),
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 220,
+                            mainAxisSpacing: 18,
+                            crossAxisSpacing: 18,
+                            childAspectRatio: 0.68,
+                          ),
+                          itemCount: groups.length,
+                          itemBuilder: (context, index) {
+                            final group = groups[index];
+                            return FadeSlideIn(
+                              key: ValueKey(
+                                  '${group.title}|${group.files.isEmpty ? '' : group.files.first}'),
+                              index: index,
+                              from: const Offset(0, 18),
+                              child: Card(
+                                clipBehavior: Clip.antiAlias,
+                                child: InkWell(
+                                  onTap: () {
+                                    widget.app.openFiles(group.files);
+                                    Navigator.of(context).pop();
+                                  },
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      Expanded(
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            if (group.cover != null)
+                                              Image.file(File(group.cover!),
+                                                  fit: BoxFit.cover,
+                                                  errorBuilder: (_, __, ___) =>
+                                                      _coverFallback(cs))
+                                            else
+                                              _coverFallback(cs),
+                                            Positioned(
+                                              top: 6,
+                                              right: 6,
+                                              child: Material(
+                                                color: Colors.black54,
+                                                borderRadius: BorderRadius.circular(24),
+                                                child: PopupMenuButton<String>(
+                                                  tooltip: 'Opciones de carátula',
+                                                  icon: const Icon(
+                                                      Icons.more_vert_rounded,
+                                                      color: Colors.white),
+                                                  onSelected: (value) {
+                                                    if (value == 'cover') {
+                                                      _changeCover(group);
+                                                    }
+                                                  },
+                                                  itemBuilder: (_) => const [
+                                                    PopupMenuItem(
+                                                        value: 'cover',
+                                                        child: Text('Cambiar carátula')),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(group.title,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .titleSmall),
+                                            const SizedBox(height: 3),
+                                            Text(
+                                              '${group.files.length} ${group.files.length == 1 ? 'elemento' : 'episodios / archivos'}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall
+                                                  ?.copyWith(color: cs.onSurfaceVariant),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(group.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall),
-                                const SizedBox(height: 3),
-                                Text(
-                                  '${group.files.length} ${group.files.length == 1 ? 'elemento' : 'episodios / archivos'}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    ),
-                  );
-                },
-              ),
+                              ),
+                            );
+                          },
+                        ),
             ),
+          ),
         ],
       ),
     );

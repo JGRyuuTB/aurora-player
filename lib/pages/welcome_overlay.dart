@@ -106,7 +106,9 @@ class _WelcomeOverlayState extends State<WelcomeOverlay> {
                       for (var i = 0; i < _steps; i++)
                         Expanded(
                           child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 220),
+                            duration: app.reduceMotion
+                                ? Duration.zero
+                                : const Duration(milliseconds: 220),
                             height: 3,
                             margin: const EdgeInsets.symmetric(horizontal: 2),
                             decoration: BoxDecoration(
@@ -120,7 +122,9 @@ class _WelcomeOverlayState extends State<WelcomeOverlay> {
                   const SizedBox(height: 12),
                   Expanded(
                     child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 320),
+                      duration: app.reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 320),
                       switchInCurve: Curves.easeOutCubic,
                       switchOutCurve: Curves.easeInCubic,
                       transitionBuilder: (child, anim) => FadeTransition(

@@ -1,3 +1,9 @@
+## 4.0.0
+- Persistencia nativa de ventana en Windows: recuerda tamaño, posición y estado maximizado entre sesiones, sincroniza pantalla completa con el sistema y guarda la posición exacta de reproducción al cerrar o pausar.
+- Biblioteca multimedia mejorada: usa el indicador de carga Material 3 Expressive, transiciones suaves entre estados y regresa automáticamente al reproductor al abrir un elemento.
+- Créditos actualizados: muestra la versión dinámica de la app, protege el avatar del desarrollador ante errores de red y añade animaciones de entrada.
+- Animaciones globales unificadas: transiciones con escala y fundido en bienvenida, créditos, indicador de apertura, zona de soltar archivos, carátula y metadatos musicales, respetando el perfil de ahorro («reducir animaciones») en toda la interfaz.
+
 ## 3.9.89
 - Indicador de carga unificado: círculo y barra de buffering idénticos en MPV y VLC (VLC usa el estado de `VlcPlayerValue`).
 - Estilo de subtítulos (tamaño, color, fondo) aplicado también en VLC con las funciones que expone `vlc_player`; MPV conserva el estilo completo.

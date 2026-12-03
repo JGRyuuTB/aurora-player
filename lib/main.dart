@@ -57,14 +57,29 @@ Future<void> main(List<String> args) async {
   await windowManager.ensureInitialized();
 
   // La ventana se mantiene oculta hasta que el primer frame esté dibujado.
+  final savedW = prefs.getDouble('windowWidth');
+  final savedH = prefs.getDouble('windowHeight');
+  final savedX = prefs.getDouble('windowX');
+  final savedY = prefs.getDouble('windowY');
+  final hasSavedBounds = savedW != null &&
+      savedH != null &&
+      savedW >= 900 &&
+      savedH >= 560;
+  final hasSavedPos =
+      savedX != null && savedY != null && savedX > -100 && savedY > -100;
+
   await windowManager.waitUntilReadyToShow(
-    const WindowOptions(
-      size: Size(1180, 720),
-      minimumSize: Size(900, 560),
-      center: true,
+    WindowOptions(
+      size: hasSavedBounds ? Size(savedW, savedH) : const Size(1180, 720),
+      minimumSize: const Size(900, 560),
+      center: !hasSavedPos,
       title: 'XLC M3 Player',
     ),
-    () async {},
+    () async {
+      if (hasSavedPos) {
+        await windowManager.setPosition(Offset(savedX, savedY));
+      }
+    },
   );
 
   final state = AppState(prefs, accent);
@@ -73,6 +88,9 @@ Future<void> main(List<String> args) async {
   // La ventana nativa sigue oculta hasta que Flutter ya rasterizó su primer
   // frame: no se ve ninguna ventana negra/blanca vacía al abrir.
   WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) async {
+    if (prefs.getBool('windowMaximized') ?? false) {
+      await windowManager.maximize();
+    }
     await windowManager.show();
     await windowManager.focus();
   });
@@ -200,9 +218,53 @@ class XlcApp extends StatelessWidget {
   }
 }
 
-class Shell extends StatelessWidget {
+class Shell extends StatefulWidget {
   const Shell({super.key, required this.app});
   final AppState app;
+
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> with WindowListener {
+  AppState get app => widget.app;
+
+  @override
+  void initState() {
+    super.initState();
+    windowManager.addListener(this);
+    windowManager.setPreventClose(true);
+  }
+
+  @override
+  void dispose() {
+    windowManager.removeListener(this);
+    super.dispose();
+  }
+
+  @override
+  void onWindowEnterFullScreen() => app.syncFullscreenState(true);
+
+  @override
+  void onWindowLeaveFullScreen() => app.syncFullscreenState(false);
+
+  @override
+  Future<void> onWindowClose() async {
+    try {
+      final isMaximized = await windowManager.isMaximized();
+      final bounds = await windowManager.getBounds();
+      await app.saveWindowGeometry(
+        width: bounds.width,
+        height: bounds.height,
+        x: bounds.left,
+        y: bounds.top,
+        maximized: isMaximized,
+      );
+      await app.savePlaybackPositionNow();
+    } catch (_) {}
+    app.dispose();
+    await windowManager.destroy();
+  }
 
   Map<ShortcutActivator, VoidCallback> _bindings(BuildContext context) => {
         const SingleActivator(LogicalKeyboardKey.space): app.togglePlay,
@@ -255,6 +317,7 @@ class Shell extends StatelessWidget {
         final fs = app.fullscreen;
         final showMenu = !fs && !app.minimal;
         final showPanel = app.showPlaylist && !fs && !app.minimal;
+        final reduce = app.reduceMotion;
         return Scaffold(
           backgroundColor: fs ? Colors.black : cs.surface,
           body: Stack(
@@ -272,7 +335,9 @@ class Shell extends StatelessWidget {
               child: Column(
                 children: [
                   AnimatedSize(
-                    duration: const Duration(milliseconds: 260),
+                    duration: reduce
+                        ? Duration.zero
+                        : const Duration(milliseconds: 260),
                     curve: Curves.easeOutCubic,
                     alignment: Alignment.topCenter,
                     child: showMenu
@@ -284,7 +349,9 @@ class Shell extends StatelessWidget {
                       children: [
                         Expanded(child: PlayerPage(app: app)),
                         AnimatedContainer(
-                          duration: const Duration(milliseconds: 320),
+                          duration: reduce
+                              ? Duration.zero
+                              : const Duration(milliseconds: 320),
                           curve: Curves.easeInOutCubicEmphasized,
                           width: showPanel ? 340 : 0,
                           child: ClipRect(
@@ -306,7 +373,18 @@ class Shell extends StatelessWidget {
               ),
               Positioned.fill(
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 400),
+                  duration: reduce
+                      ? Duration.zero
+                      : const Duration(milliseconds: 420),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, anim) => FadeTransition(
+                    opacity: anim,
+                    child: ScaleTransition(
+                      scale: Tween<double>(begin: 0.98, end: 1.0).animate(anim),
+                      child: child,
+                    ),
+                  ),
                   child: app.showCredits
                       ? CreditsPage(key: const ValueKey('credits'), app: app)
                       : app.showWelcome

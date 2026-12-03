@@ -53,43 +53,70 @@ class CreditsPage extends StatelessWidget {
                     const SizedBox(width: 12),
                     Text('XLC M3 Player', style: tt.titleLarge),
                     const Spacer(),
-                    Text('v2.0.96', style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant)),
+                    Text(
+                      app.updater.currentVersion.isNotEmpty
+                          ? 'v${app.updater.currentVersion}'
+                          : 'v4.0.0',
+                      style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant),
+                    ),
                   ]),
                   const SizedBox(height: 18),
                   Expanded(
                     child: ListView(
                       children: [
                         const SizedBox(height: 8),
-                        Icon(Icons.diversity_3_rounded, size: 48, color: cs.primary),
+                        FadeSlideIn(
+                          from: const Offset(0, 14),
+                          child: Icon(Icons.diversity_3_rounded, size: 48, color: cs.primary),
+                        ),
                         const SizedBox(height: 10),
-                        Text('Hecho por la comunidad, para la comunidad',
-                          textAlign: TextAlign.center, style: tt.headlineSmall),
+                        FadeSlideIn(
+                          index: 1,
+                          from: const Offset(0, 14),
+                          child: Text('Hecho por la comunidad, para la comunidad',
+                            textAlign: TextAlign.center, style: tt.headlineSmall),
+                        ),
                         const SizedBox(height: 8),
-                        Text('Un proyecto independiente que integra herramientas y proyectos de código abierto.',
-                          textAlign: TextAlign.center,
-                          style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+                        FadeSlideIn(
+                          index: 2,
+                          from: const Offset(0, 14),
+                          child: Text('Un proyecto independiente que integra herramientas y proyectos de código abierto.',
+                            textAlign: TextAlign.center,
+                            style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+                        ),
                         const SizedBox(height: 24),
-                        Text('Desarrollador principal', style: tt.titleLarge),
+                        FadeSlideIn(
+                          index: 3,
+                          from: const Offset(0, 14),
+                          child: Text('Desarrollador principal', style: tt.titleLarge),
+                        ),
                         const SizedBox(height: 10),
-                        Card(
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(20),
-                            onTap: () => _open('https://github.com/JGRyuuTB'),
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Row(children: [
-                                const CircleAvatar(
-                                  radius: 30,
-                                  backgroundImage: NetworkImage('https://avatars.githubusercontent.com/u/268086204?v=4'),
-                                ),
-                                const SizedBox(width: 16),
-                                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                  Text('# WaguriRyu', style: tt.titleMedium),
-                                  Text('@JGRyuuTB · Dirección y desarrollo de XLC M3 Player',
-                                    style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
-                                ])),
-                                const Icon(Icons.open_in_new_rounded),
-                              ]),
+                        FadeSlideIn(
+                          index: 4,
+                          from: const Offset(0, 14),
+                          child: Card(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(20),
+                              onTap: () => _open('https://github.com/JGRyuuTB'),
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Row(children: [
+                                  CircleAvatar(
+                                    radius: 30,
+                                    backgroundColor: cs.primaryContainer,
+                                    backgroundImage: const NetworkImage('https://avatars.githubusercontent.com/u/268086204?v=4'),
+                                    onBackgroundImageError: (_, __) {},
+                                    child: Icon(Icons.person_rounded, color: cs.onPrimaryContainer),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                    Text('# WaguriRyu', style: tt.titleMedium),
+                                    Text('@JGRyuuTB · Dirección y desarrollo de XLC M3 Player',
+                                      style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                                  ])),
+                                  const Icon(Icons.open_in_new_rounded),
+                                ]),
+                              ),
                             ),
                           ),
                         ),
@@ -99,19 +126,23 @@ class CreditsPage extends StatelessWidget {
                         Text('Agradecimiento a los proyectos y autores de las herramientas utilizadas.',
                           style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
                         const SizedBox(height: 8),
-                        for (final c in _collaborators)
-                          Card(
-                            child: ListTile(
-                              onTap: () => _open(c.url),
-                              leading: CircleAvatar(
-                                backgroundColor: cs.surfaceContainerHighest,
-                                backgroundImage: NetworkImage(c.avatar),
-                                onBackgroundImageError: (_, __) {},
-                                child: const Icon(Icons.code_rounded),
+                        for (var i = 0; i < _collaborators.length; i++)
+                          FadeSlideIn(
+                            index: i + 5,
+                            from: const Offset(0, 14),
+                            child: Card(
+                              child: ListTile(
+                                onTap: () => _open(_collaborators[i].url),
+                                leading: CircleAvatar(
+                                  backgroundColor: cs.surfaceContainerHighest,
+                                  backgroundImage: NetworkImage(_collaborators[i].avatar),
+                                  onBackgroundImageError: (_, __) {},
+                                  child: const Icon(Icons.code_rounded),
+                                ),
+                                title: Text(_collaborators[i].name),
+                                subtitle: Text('${_collaborators[i].handle} · ${_collaborators[i].role}'),
+                                trailing: const Icon(Icons.open_in_new_rounded, size: 18),
                               ),
-                              title: Text(c.name),
-                              subtitle: Text('${c.handle} · ${c.role}'),
-                              trailing: const Icon(Icons.open_in_new_rounded, size: 18),
                             ),
                           ),
                         const SizedBox(height: 16),

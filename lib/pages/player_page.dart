@@ -208,32 +208,43 @@ class _PlayerPageState extends State<PlayerPage> {
             fit: StackFit.expand,
             children: [
               stage,
-              if (app.isOpening)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: Center(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.58),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 16),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const ExpressiveLoadingIndicator(
-                                size: 34,
-                                color: Colors.white,
-                              ),
-                            ],
-                          ),
-                        ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: !app.isOpening,
+                  child: AnimatedSwitcher(
+                    duration: app.reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, anim) => FadeTransition(
+                      opacity: anim,
+                      child: ScaleTransition(
+                        scale: Tween<double>(begin: 0.85, end: 1.0).animate(anim),
+                        child: child,
                       ),
                     ),
+                    child: app.isOpening
+                        ? Center(
+                            key: const ValueKey('opening'),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.58),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Padding(
+                                padding: EdgeInsets.all(16),
+                                child: ExpressiveLoadingIndicator(
+                                  size: 34,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          )
+                        : const SizedBox.shrink(key: ValueKey('not-opening')),
                   ),
                 ),
+              ),
               if (floating)
                 AnimatedPositioned(
                   duration: app.reduceMotion ? Duration.zero : const Duration(milliseconds: 280),
@@ -273,13 +284,22 @@ class _PlayerPageState extends State<PlayerPage> {
                 child: IgnorePointer(
                   child: AnimatedOpacity(
                     opacity: _dropping ? 1 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: ColoredBox(
-                      color: cs.primary.withValues(alpha: 0.35),
-                      child: Center(
-                        child: Chip(
-                          avatar: const Icon(Icons.file_download_rounded),
-                          label: const Text('Suelta para reproducir'),
+                    duration: app.reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 200),
+                    child: AnimatedScale(
+                      scale: _dropping ? 1.0 : 0.94,
+                      duration: app.reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      child: ColoredBox(
+                        color: cs.primary.withValues(alpha: 0.35),
+                        child: const Center(
+                          child: Chip(
+                            avatar: Icon(Icons.file_download_rounded),
+                            label: Text('Suelta para reproducir'),
+                          ),
                         ),
                       ),
                     ),
@@ -332,20 +352,25 @@ class _PlayerPageState extends State<PlayerPage> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (app.musicDynamicBackground && imageProvider != null)
-          Positioned.fill(
-            child: ImageFiltered(
-              imageFilter: ImageFilter.blur(sigmaX: 34, sigmaY: 34),
-              child: Opacity(
-                opacity: 0.48,
-                child: Image(
-                  image: imageProvider,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                ),
-              ),
-            ),
+        Positioned.fill(
+          child: AnimatedSwitcher(
+            duration: animationDuration,
+            child: app.musicDynamicBackground && imageProvider != null
+                ? ImageFiltered(
+                    key: ValueKey('bg:$path:${artwork?.length ?? 0}'),
+                    imageFilter: ImageFilter.blur(sigmaX: 34, sigmaY: 34),
+                    child: Opacity(
+                      opacity: 0.48,
+                      child: Image(
+                        image: imageProvider,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                      ),
+                    ),
+                  )
+                : const SizedBox.shrink(key: ValueKey('bg-empty')),
           ),
+        ),
         Positioned.fill(
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -372,97 +397,135 @@ class _PlayerPageState extends State<PlayerPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                AnimatedSwitcher(
+                AnimatedScale(
+                  scale: app.playing || !app.musicAnimations || app.reduceMotion
+                      ? 1.0
+                      : 0.94,
                   duration: animationDuration,
-                  child: SizedBox(
-                    key: ValueKey('$path:${artwork?.length ?? 0}'),
-                    width: side,
-                    height: side,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(26),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: cs.surfaceContainerHighest,
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Colors.black38,
-                              blurRadius: 30,
-                              offset: Offset(0, 14),
-                            ),
-                          ],
-                        ),
-                        child: imageProvider != null
-                            ? Image(
-                                image: imageProvider,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Center(
+                  curve: Curves.easeOutCubic,
+                  child: AnimatedSwitcher(
+                    duration: animationDuration,
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, anim) => FadeTransition(
+                      opacity: anim,
+                      child: ScaleTransition(
+                        scale: Tween<double>(begin: 0.92, end: 1.0).animate(anim),
+                        child: child,
+                      ),
+                    ),
+                    child: SizedBox(
+                      key: ValueKey('$path:${artwork?.length ?? 0}'),
+                      width: side,
+                      height: side,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(26),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: cs.surfaceContainerHighest,
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Colors.black38,
+                                blurRadius: 30,
+                                offset: Offset(0, 14),
+                              ),
+                            ],
+                          ),
+                          child: imageProvider != null
+                              ? Image(
+                                  image: imageProvider,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => Center(
+                                    child: Icon(
+                                      Icons.music_note_rounded,
+                                      size: side * 0.43,
+                                      color: app.seed.withValues(alpha: 0.9),
+                                    ),
+                                  ),
+                                )
+                              : Center(
                                   child: Icon(
                                     Icons.music_note_rounded,
                                     size: side * 0.43,
                                     color: app.seed.withValues(alpha: 0.9),
                                   ),
                                 ),
-                              )
-                            : Center(
-                                child: Icon(
-                                  Icons.music_note_rounded,
-                                  size: side * 0.43,
-                                  color: app.seed.withValues(alpha: 0.9),
-                                ),
-                              ),
+                        ),
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(height: 28),
-                if (app.musicShowMetadata) ...[
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 680),
-                    child: Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: tt.headlineSmall?.copyWith(
-                        color: imageProvider != null && app.musicDynamicBackground
-                            ? Colors.white
-                            : cs.onSurface,
-                        fontWeight: FontWeight.w700,
-                      ),
+                AnimatedSwitcher(
+                  duration: animationDuration,
+                  switchInCurve: Curves.easeOutCubic,
+                  transitionBuilder: (child, anim) => FadeTransition(
+                    opacity: anim,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.12),
+                        end: Offset.zero,
+                      ).animate(anim),
+                      child: child,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    artist != null && artist.isNotEmpty
-                        ? artist
-                        : 'Artista desconocido',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: tt.titleMedium?.copyWith(
-                      color: imageProvider != null && app.musicDynamicBackground
-                          ? Colors.white70
-                          : cs.onSurfaceVariant,
+                  child: KeyedSubtree(
+                    key: ValueKey('meta:$path:${app.musicShowMetadata}:$title'),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (app.musicShowMetadata) ...[
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 680),
+                            child: Text(
+                              title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: tt.headlineSmall?.copyWith(
+                                color: imageProvider != null && app.musicDynamicBackground
+                                    ? Colors.white
+                                    : cs.onSurface,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            artist != null && artist.isNotEmpty
+                                ? artist
+                                : 'Artista desconocido',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: tt.titleMedium?.copyWith(
+                              color: imageProvider != null && app.musicDynamicBackground
+                                  ? Colors.white70
+                                  : cs.onSurfaceVariant,
+                            ),
+                          ),
+                          if (album != null && album.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              album,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: tt.bodyMedium?.copyWith(
+                                color: imageProvider != null && app.musicDynamicBackground
+                                    ? Colors.white60
+                                    : cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ] else ...[
+                          Icon(Icons.graphic_eq_rounded, size: 36, color: cs.primary),
+                          const SizedBox(height: 8),
+                          Text('Reproduciendo música', style: tt.titleMedium),
+                        ],
+                      ],
                     ),
                   ),
-                  if (album != null && album.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      album,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tt.bodyMedium?.copyWith(
-                        color: imageProvider != null && app.musicDynamicBackground
-                            ? Colors.white60
-                            : cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ] else ...[
-                  Icon(Icons.graphic_eq_rounded, size: 36, color: cs.primary),
-                  const SizedBox(height: 8),
-                  Text('Reproduciendo música', style: tt.titleMedium),
-                ],
+                ),
               ],
             ),
           ),
@@ -476,9 +539,17 @@ class _PlayerPageState extends State<PlayerPage> {
     final tt = Theme.of(context).textTheme;
     return Center(
       child: SingleChildScrollView(
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.all(40),
+        child: AnimatedScale(
+          scale: _dropping ? 1.03 : 1.0,
+          duration: app.reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          child: AnimatedContainer(
+            duration: app.reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 200),
+            padding: const EdgeInsets.all(40),
           decoration: BoxDecoration(
             color: _dropping ? cs.primaryContainer.withValues(alpha: 0.5) : null,
             borderRadius: BorderRadius.circular(32),
@@ -541,6 +612,7 @@ class _PlayerPageState extends State<PlayerPage> {
             ],
           ),
         ),
+        ),
       ),
     );
   }
@@ -601,7 +673,9 @@ class _PlayerPageState extends State<PlayerPage> {
               right: 0,
               child: IgnorePointer(
                 child: _bufferingBuilder((buffering) => AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 250),
+                    duration: app.reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 250),
                     child: buffering
                         ? const M3LinearProgress(
                             key: ValueKey('buf'), height: 10)
@@ -614,7 +688,9 @@ class _PlayerPageState extends State<PlayerPage> {
               child: IgnorePointer(
                 child: _bufferingBuilder((buffering) => AnimatedScale(
                     scale: buffering ? 1 : 0,
-                    duration: const Duration(milliseconds: 250),
+                    duration: app.reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 250),
                     curve: Curves.easeOutBack,
                     child: Container(
                       width: 64,
@@ -679,11 +755,15 @@ class _PlayerPageState extends State<PlayerPage> {
               child: IgnorePointer(
                 child: AnimatedSlide(
                   offset: _overlay ? Offset.zero : const Offset(0, -0.6),
-                  duration: const Duration(milliseconds: 300),
+                  duration: app.reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 300),
                   curve: Curves.easeOutCubic,
                   child: AnimatedOpacity(
                     opacity: _overlay ? 1 : 0,
-                    duration: const Duration(milliseconds: 250),
+                    duration: app.reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 250),
                     child: Align(
                       alignment: Alignment.topLeft,
                       child: Material(
@@ -714,7 +794,9 @@ class _PlayerPageState extends State<PlayerPage> {
                 child: ValueListenableBuilder<Osd?>(
                   valueListenable: app.osd,
                   builder: (_, o, __) => AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
+                    duration: app.reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
                     transitionBuilder: (c, a) => FadeTransition(
                       opacity: a,
                       child: SlideTransition(
@@ -778,7 +860,9 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Widget _controls(BuildContext context, {required bool floating}) {
     Widget bar = AnimatedSize(
-      duration: const Duration(milliseconds: 260),
+      duration: app.reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 260),
       curve: Curves.easeOutCubic,
       alignment: Alignment.bottomCenter,
       child: app.separateSeek
@@ -987,7 +1071,8 @@ class _PlayerPageState extends State<PlayerPage> {
         tooltip:
             fs ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa (F)',
         icon: swapIcon(
-            fs ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded),
+            fs ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+            reduceMotion: app.reduceMotion),
         onPressed: app.toggleFullscreen,
       ),
       IconButton.filledTonal(
@@ -1004,12 +1089,16 @@ class _PlayerPageState extends State<PlayerPage> {
           XlcRepeat.one => 'Repetir: este elemento (L)',
         },
         isSelected: app.repeat != XlcRepeat.none,
-        icon: swapIcon(app.repeat == XlcRepeat.one
-            ? Icons.repeat_one_rounded
-            : Icons.repeat_rounded),
-        selectedIcon: swapIcon(app.repeat == XlcRepeat.one
-            ? Icons.repeat_one_rounded
-            : Icons.repeat_rounded),
+        icon: swapIcon(
+            app.repeat == XlcRepeat.one
+                ? Icons.repeat_one_rounded
+                : Icons.repeat_rounded,
+            reduceMotion: app.reduceMotion),
+        selectedIcon: swapIcon(
+            app.repeat == XlcRepeat.one
+                ? Icons.repeat_one_rounded
+                : Icons.repeat_rounded,
+            reduceMotion: app.reduceMotion),
         onPressed: app.cycleRepeat,
       ),
       IconButton.filledTonal(
@@ -1158,7 +1247,7 @@ class _PlayerPageState extends State<PlayerPage> {
       builder: (_, __) {
         final v = app.volume.clamp(0.0, 100.0).toDouble();
         return Row(mainAxisSize: MainAxisSize.min, children: [
-          IconButton(tooltip: 'Silenciar (M)', icon: swapIcon(volumeIcon(v)), onPressed: app.toggleMute),
+          IconButton(tooltip: 'Silenciar (M)', icon: swapIcon(volumeIcon(v), reduceMotion: app.reduceMotion), onPressed: app.toggleMute),
           const SizedBox(width: 4),
           SizedBox(width: tier == 0 ? 130 : (tier == 1 ? 90 : 80),
             child: M3Slider(value: v, max: 100, height: _compact ? 24 : 32,

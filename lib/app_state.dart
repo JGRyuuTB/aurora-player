@@ -334,7 +334,7 @@ class AppState extends ChangeNotifier {
       instance.stream.playing.listen((v) {
         if (isVlcEngine) return;
         playing = v;
-        if (!v) { _lastPositionSaveBucket = -1; _savePlaybackPosition(instance.state.position); }
+        if (!v) { _lastPositionSaveBucket = -1; _savePlaybackPosition(instance.state.position, force: true); }
         notifyListeners();
       }),
       instance.stream.tracks.listen((_) { if (!isVlcEngine) notifyListeners(); }),
@@ -385,7 +385,7 @@ class AppState extends ChangeNotifier {
     playing = value.isPlaying;
     if (!playing) {
       _lastPositionSaveBucket = -1;
-      _savePlaybackPosition(value.position);
+      _savePlaybackPosition(value.position, force: true);
     }
     final sources = controller.playlist;
     if (sources.isNotEmpty && !_stopped) {
@@ -1309,13 +1309,48 @@ class AppState extends ChangeNotifier {
     });
   }
 
-  void _savePlaybackPosition(Duration position) {
+  void _savePlaybackPosition(Duration position, {bool force = false}) {
     if (!resumePlayback || currentPath == null || position.isNegative) return;
     final bucket = position.inSeconds ~/ 15;
-    if (bucket == _lastPositionSaveBucket) return;
+    if (!force && bucket == _lastPositionSaveBucket) return;
     _lastPositionSaveBucket = bucket;
     _prefs.setString('lastPlaybackPath', currentPath!);
     _prefs.setInt('lastPositionMs', position.inMilliseconds);
+  }
+
+  /// Guarda la posición actual inmediatamente (por ejemplo, al cerrar la app).
+  Future<void> savePlaybackPositionNow() async {
+    if (!resumePlayback || currentPath == null) return;
+    final pos = isVlcEngine
+        ? (_vlcController?.value.position ?? Duration.zero)
+        : (_player?.state.position ?? Duration.zero);
+    if (pos.isNegative) return;
+    await _prefs.setString('lastPlaybackPath', currentPath!);
+    await _prefs.setInt('lastPositionMs', pos.inMilliseconds);
+  }
+
+  /// Sincroniza el estado interno si Windows cambia el modo pantalla completa.
+  void syncFullscreenState(bool value) {
+    if (fullscreen == value || fullscreenTransition) return;
+    fullscreen = value;
+    notifyListeners();
+  }
+
+  /// Guarda la geometría nativa de la ventana para restaurarla al abrir.
+  Future<void> saveWindowGeometry({
+    required double width,
+    required double height,
+    required double x,
+    required double y,
+    required bool maximized,
+  }) async {
+    await _prefs.setBool('windowMaximized', maximized);
+    if (!maximized && width >= 900 && height >= 560) {
+      await _prefs.setDouble('windowWidth', width);
+      await _prefs.setDouble('windowHeight', height);
+      await _prefs.setDouble('windowX', x);
+      await _prefs.setDouble('windowY', y);
+    }
   }
 
   void setShowPlaylist(bool v) {

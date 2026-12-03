@@ -11,7 +11,11 @@ String fmtDuration(Duration d) {
 }
 
 /// Icono que cambia con animación Material (escala + giro + fundido).
-Widget swapIcon(IconData icon, {double? size, Color? color}) {
+Widget swapIcon(IconData icon,
+    {double? size, Color? color, bool reduceMotion = false}) {
+  if (reduceMotion) {
+    return Icon(icon, key: ValueKey(icon.codePoint), size: size, color: color);
+  }
   return AnimatedSwitcher(
     duration: const Duration(milliseconds: 260),
     switchInCurve: Curves.easeOutBack,
@@ -869,10 +873,12 @@ class FadeSlideIn extends StatelessWidget {
     required this.child,
     this.index = 0,
     this.from = const Offset(24, 0),
+    this.scaleFrom = 0.97,
   });
   final Widget child;
   final int index;
   final Offset from;
+  final double scaleFrom;
 
   @override
   Widget build(BuildContext context) {
@@ -881,13 +887,17 @@ class FadeSlideIn extends StatelessWidget {
       tween: Tween<double>(begin: 0, end: 1),
       duration: Duration(milliseconds: 350 + math.min(index, 10) * 45),
       curve: Curves.easeOutCubic,
-      builder: (context, t, child) => Opacity(
-        opacity: t.clamp(0.0, 1.0).toDouble(),
-        child: Transform.translate(
-          offset: Offset(from.dx * (1 - t), from.dy * (1 - t)),
-          child: child,
-        ),
-      ),
+      builder: (context, t, child) {
+        final v = t.clamp(0.0, 1.0).toDouble();
+        final s = scaleFrom + (1.0 - scaleFrom) * v;
+        return Opacity(
+          opacity: v,
+          child: Transform.translate(
+            offset: Offset(from.dx * (1 - v), from.dy * (1 - v)),
+            child: Transform.scale(scale: s, child: child),
+          ),
+        );
+      },
       child: child,
     );
   }
