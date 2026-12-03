@@ -1,7 +1,7 @@
 name: xlc_m3_player
 description: Reproductor de video para Windows con Material Design 3
 publish_to: none
-version: 4.0.0+400
+version: 4.1.0+410
 
 environment:
   sdk: ">=3.14.0 <4.0.0"

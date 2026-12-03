@@ -179,19 +179,19 @@ class _PlaylistPanelState extends State<PlaylistPanel> {
         ),
       );
     }
-    return ListView(
+    return ReorderableListView.builder(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-      children: [
-        for (var i = 0; i < app.playlist.length; i++)
-          FadeSlideIn(
-            key: ValueKey('$i-${app.playlist[i]}'),
-            index: i,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: _tile(context, i),
-            ),
-          ),
-      ],
+      buildDefaultDragHandles: false,
+      itemCount: app.playlist.length,
+      onReorder: app.reorderPlaylist,
+      itemBuilder: (context, i) => FadeSlideIn(
+        key: ValueKey('pl-${app.playlist[i]}-$i'),
+        index: i,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: _tile(context, i),
+        ),
+      ),
     );
   }
 
@@ -209,15 +209,21 @@ class _PlaylistPanelState extends State<PlaylistPanel> {
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         dense: true,
-        leading: SizedBox(
-          width: 32,
-          child: Center(
-            child: current
-                ? EqualizerBars(
-                    animating: app.playing, color: cs.onSecondaryContainer)
-                : Text('${i + 1}',
-                    style:
-                        tt.labelLarge?.copyWith(color: cs.onSurfaceVariant)),
+        leading: ReorderableDragStartListener(
+          index: i,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.grab,
+            child: SizedBox(
+              width: 32,
+              child: Center(
+                child: current
+                    ? EqualizerBars(
+                        animating: app.playing, color: cs.onSecondaryContainer)
+                    : Text('${i + 1}',
+                        style:
+                            tt.labelLarge?.copyWith(color: cs.onSurfaceVariant)),
+              ),
+            ),
           ),
         ),
         title: Text(

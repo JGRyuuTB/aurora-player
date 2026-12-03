@@ -56,7 +56,7 @@ class CreditsPage extends StatelessWidget {
                     Text(
                       app.updater.currentVersion.isNotEmpty
                           ? 'v${app.updater.currentVersion}'
-                          : 'v4.0.0',
+                          : 'v4.1.0',
                       style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant),
                     ),
                   ]),

@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dynamic_color/dynamic_color.dart';
@@ -48,7 +50,64 @@ Future<void> _syncInstallId(SharedPreferences prefs) async {
   } catch (_) {}
 }
 
+File _instancePortFile() => File(
+      '${Directory.systemTemp.path}${Platform.pathSeparator}xlc_m3_player_instance.port',
+    );
+
+/// Intenta enviar los argumentos a una instancia ya abierta.
+/// Devuelve `true` si la instancia existente respondió.
+Future<bool> _forwardArgsToRunningInstance(List<String> args) async {
+  final file = _instancePortFile();
+  try {
+    if (!await file.exists()) return false;
+    final port = int.tryParse((await file.readAsString()).trim());
+    if (port == null || port <= 0) return false;
+    final socket = await Socket.connect(
+      InternetAddress.loopbackIPv4,
+      port,
+      timeout: const Duration(milliseconds: 350),
+    );
+    socket.writeln(jsonEncode(args));
+    await socket.flush();
+    await socket.close();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Inicia el servidor local para recibir archivos desde nuevas invocaciones.
+Future<ServerSocket?> _startSingleInstanceServer(
+  void Function(List<String> paths) onArgs,
+) async {
+  try {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    await _instancePortFile().writeAsString(server.port.toString());
+    server.listen((socket) async {
+      try {
+        final payload = await utf8.decoder.bind(socket).join();
+        for (final line in const LineSplitter().convert(payload)) {
+          if (line.trim().isEmpty) continue;
+          final decoded = jsonDecode(line);
+          if (decoded is List) {
+            final paths = decoded.whereType<String>().where((p) => p.isNotEmpty).toList();
+            onArgs(paths);
+          }
+        }
+      } catch (_) {} finally {
+        await socket.close();
+      }
+    });
+    return server;
+  } catch (_) {
+    return null;
+  }
+}
+
 Future<void> main(List<String> args) async {
+  if (await _forwardArgsToRunningInstance(args)) {
+    exit(0);
+  }
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
@@ -84,7 +143,17 @@ Future<void> main(List<String> args) async {
 
   final state = AppState(prefs, accent);
   if (state.alwaysOnTop) await windowManager.setAlwaysOnTop(true);
-  runApp(XlcApp(state: state));
+  final instanceServer = await _startSingleInstanceServer((paths) async {
+    if (paths.isNotEmpty) {
+      await state.openFiles(paths);
+    }
+    if (await windowManager.isMinimized()) {
+      await windowManager.restore();
+    }
+    await windowManager.show();
+    await windowManager.focus();
+  });
+  runApp(XlcApp(state: state, instanceServer: instanceServer));
   // La ventana nativa sigue oculta hasta que Flutter ya rasterizó su primer
   // frame: no se ve ninguna ventana negra/blanca vacía al abrir.
   WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) async {
@@ -125,8 +194,9 @@ Locale _localeFromCode(String code) {
 }
 
 class XlcApp extends StatelessWidget {
-  const XlcApp({super.key, required this.state});
+  const XlcApp({super.key, required this.state, this.instanceServer});
   final AppState state;
+  final ServerSocket? instanceServer;
 
   @override
   Widget build(BuildContext context) {
@@ -211,7 +281,7 @@ class XlcApp extends StatelessWidget {
               themeMode: state.themeMode,
               theme: theme(scheme(Brightness.light)),
               darkTheme: theme(scheme(Brightness.dark)),
-              home: Shell(app: state),
+              home: Shell(app: state, instanceServer: instanceServer),
             );
           },
     );
@@ -219,8 +289,9 @@ class XlcApp extends StatelessWidget {
 }
 
 class Shell extends StatefulWidget {
-  const Shell({super.key, required this.app});
+  const Shell({super.key, required this.app, this.instanceServer});
   final AppState app;
+  final ServerSocket? instanceServer;
 
   @override
   State<Shell> createState() => _ShellState();
@@ -261,6 +332,11 @@ class _ShellState extends State<Shell> with WindowListener {
         maximized: isMaximized,
       );
       await app.savePlaybackPositionNow();
+      await widget.instanceServer?.close();
+      final portFile = _instancePortFile();
+      if (await portFile.exists()) {
+        await portFile.delete();
+      }
     } catch (_) {}
     app.dispose();
     await windowManager.destroy();
@@ -273,6 +349,10 @@ class _ShellState extends State<Shell> with WindowListener {
         const SingleActivator(LogicalKeyboardKey.arrowLeft, control: true): () =>
             app.seekBy(-60),
         const SingleActivator(LogicalKeyboardKey.arrowRight, control: true): () =>
+            app.seekBy(60),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): () =>
+            app.seekBy(-60),
+        const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true): () =>
             app.seekBy(60),
         const SingleActivator(LogicalKeyboardKey.arrowUp): () => app.volumeBy(5),
         const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
@@ -327,6 +407,8 @@ class _ShellState extends State<Shell> with WindowListener {
             bindings: {
               for (final e in _bindings(context).entries)
                 e.key: () {
+                  final focused = FocusManager.instance.primaryFocus?.context?.widget;
+                  if (focused is EditableText) return;
                   if (!app.showWelcome && !app.showCredits) e.value();
                 },
             },

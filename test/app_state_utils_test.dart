@@ -51,4 +51,18 @@ void main() {
       expect(PlaybackProfile.batterySaver.description, contains('FPS'));
     });
   });
+
+  group('Reordenación de lista', () {
+    test('mueve el elemento activo y actualiza su índice', () {
+      final res = computeReorderedPlaylist(['a', 'b', 'c'], 0, 0, 3);
+      expect(res.items, ['b', 'c', 'a']);
+      expect(res.activeIndex, 2);
+    });
+
+    test('ajusta el índice activo cuando otro elemento pasa por encima', () {
+      final res = computeReorderedPlaylist(['a', 'b', 'c'], 1, 2, 0);
+      expect(res.items, ['c', 'a', 'b']);
+      expect(res.activeIndex, 2);
+    });
+  });
 }

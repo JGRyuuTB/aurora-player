@@ -120,7 +120,19 @@ class _TrackPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _TrackPainter old) => true;
+  bool shouldRepaint(covariant _TrackPainter old) =>
+      old.start != start ||
+      old.end != end ||
+      old.buffer != buffer ||
+      old.showHandle != showHandle ||
+      old.handleWidth != handleWidth ||
+      old.handleHeight != handleHeight ||
+      old.amplitude != amplitude ||
+      old.phase != phase ||
+      old.active != active ||
+      old.inactive != inactive ||
+      old.bufferColor != bufferColor ||
+      old.thickness != thickness;
 }
 
 // ───────────────────────── Estilos de la barra de progreso ─────────────────────────

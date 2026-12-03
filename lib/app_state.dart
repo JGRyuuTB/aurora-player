@@ -50,6 +50,35 @@ IconData volumeIcon(double v) => v <= 0
         ? Icons.volume_down_rounded
         : Icons.volume_up_rounded;
 
+({List<String> items, int activeIndex}) computeReorderedPlaylist(
+  List<String> source,
+  int activeIndex,
+  int oldIndex,
+  int newIndex,
+) {
+  if (oldIndex < 0 || oldIndex >= source.length) {
+    return (items: List<String>.of(source), activeIndex: activeIndex);
+  }
+  var target = newIndex;
+  if (oldIndex < target) target -= 1;
+  target = target.clamp(0, source.length - 1).toInt();
+  if (oldIndex == target) {
+    return (items: List<String>.of(source), activeIndex: activeIndex);
+  }
+  final items = List<String>.of(source);
+  final moved = items.removeAt(oldIndex);
+  items.insert(target, moved);
+  var nextActive = activeIndex;
+  if (activeIndex == oldIndex) {
+    nextActive = target;
+  } else if (oldIndex < activeIndex && target >= activeIndex) {
+    nextActive = activeIndex - 1;
+  } else if (oldIndex > activeIndex && target <= activeIndex) {
+    nextActive = activeIndex + 1;
+  }
+  return (items: items, activeIndex: nextActive);
+}
+
 enum XlcRepeat { none, all, one }
 
 enum PlaybackEngine { vlc, mpv }
@@ -914,6 +943,54 @@ class AppState extends ChangeNotifier {
     }
     if (rememberPlaylist) await _prefs.setStringList('savedPlaylist', playlist);
   });
+
+  Future<void> reorderPlaylist(int oldIndex, int newIndex) =>
+      _enqueuePlayerOperation(() async {
+        final result = computeReorderedPlaylist(playlist, index, oldIndex, newIndex);
+        if (result.items.length != playlist.length) return;
+        var target = newIndex;
+        if (oldIndex < target) target -= 1;
+        target = target.clamp(0, playlist.length - 1).toInt();
+        if (oldIndex == target) return;
+
+        if (_stopped || currentPath == null) {
+          playlist = result.items;
+          index = result.activeIndex;
+          if (rememberPlaylist) {
+            await _prefs.setStringList('savedPlaylist', playlist);
+            await _prefs.setInt('savedPlaylistIndex', index);
+          }
+          notifyListeners();
+          return;
+        }
+        if (isVlcEngine) {
+          final position = vlcController.value.position;
+          final wasPlaying = playing;
+          playlist = result.items;
+          index = result.activeIndex;
+          await vlcController.setPlaylist(
+            playlist.asMap().entries.map((entry) => VlcMediaSource(
+              uri: Uri.file(entry.value),
+              startPosition: entry.key == index ? position : Duration.zero,
+            )).toList(),
+            initialIndex: index,
+            autoPlay: wasPlaying,
+            autoAdvance: true,
+            loopMode: switch (repeat) {
+              XlcRepeat.none => VlcPlaylistLoopMode.none,
+              XlcRepeat.all => VlcPlaylistLoopMode.loopAll,
+              XlcRepeat.one => VlcPlaylistLoopMode.loopOne,
+            },
+          );
+        } else {
+          await player.move(oldIndex, target);
+        }
+        if (rememberPlaylist) {
+          await _prefs.setStringList('savedPlaylist', playlist);
+          await _prefs.setInt('savedPlaylistIndex', index);
+        }
+        notifyListeners();
+      });
 
   Future<void> clearPlaylist() => _enqueuePlayerOperation(() async {
     _stopped = true;

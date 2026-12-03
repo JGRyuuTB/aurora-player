@@ -96,60 +96,11 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   KeyEventResult _handlePlayerKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    final focused = FocusManager.instance.primaryFocus?.context?.widget;
-    if (focused is EditableText) return KeyEventResult.ignored;
-    final key = event.logicalKey;
-    final keyboard = HardwareKeyboard.instance;
-    final control = keyboard.isControlPressed;
-    final shift = keyboard.isShiftPressed;
-    if (control) {
-      if (key == LogicalKeyboardKey.keyO && shift) {
-        app.pickAndAdd();
-      } else if (key == LogicalKeyboardKey.keyO) {
-        app.pickAndOpen();
-      } else if (key == LogicalKeyboardKey.keyF) {
-        app.pickFolderAndOpen();
-      } else if (key == LogicalKeyboardKey.keyL) {
-        app.setShowPlaylist(!app.showPlaylist);
-      } else if (key == LogicalKeyboardKey.keyH) {
-        app.toggleMinimal();
-      } else if (key == LogicalKeyboardKey.keyP) {
-        showSettingsDialog(context, app);
-      } else {
-        return KeyEventResult.ignored;
-      }
-    } else if (key == LogicalKeyboardKey.space) {
-      app.togglePlay();
-    } else if (key == LogicalKeyboardKey.arrowRight) {
-      app.seekBy(shift ? 60 : 5);
-    } else if (key == LogicalKeyboardKey.arrowLeft) {
-      app.seekBy(shift ? -60 : -5);
-    } else if (key == LogicalKeyboardKey.arrowUp) {
-      app.volumeBy(5);
-    } else if (key == LogicalKeyboardKey.arrowDown) {
-      app.volumeBy(-5);
-    } else if (key == LogicalKeyboardKey.keyF) {
-      app.toggleFullscreen();
-    } else if (key == LogicalKeyboardKey.escape && app.fullscreen) {
-      app.setFullscreen(false);
-    } else if (key == LogicalKeyboardKey.keyM) {
-      app.toggleMute();
-    } else if (key == LogicalKeyboardKey.keyN) {
-      app.next();
-    } else if (key == LogicalKeyboardKey.keyP) {
-      app.previous();
-    } else if (key == LogicalKeyboardKey.keyS) {
-      app.stop();
-    } else if (key == LogicalKeyboardKey.keyR) {
-      app.toggleShuffle();
-    } else if (key == LogicalKeyboardKey.keyL) {
-      app.cycleRepeat();
-    } else {
-      return KeyEventResult.ignored;
+    if (event is KeyDownEvent) {
+      final focused = FocusManager.instance.primaryFocus?.context?.widget;
+      if (focused is! EditableText) _poke();
     }
-    _poke();
-    return KeyEventResult.handled;
+    return KeyEventResult.ignored;
   }
 
   @override
@@ -619,6 +570,110 @@ class _PlayerPageState extends State<PlayerPage> {
 
   // ───────────────────────── Video + OSD ─────────────────────────
 
+  Future<void> _showContextMenu(BuildContext context, Offset globalPos) async {
+    _poke();
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (overlay == null) return;
+    final position = RelativeRect.fromRect(
+      Rect.fromPoints(globalPos, globalPos),
+      Offset.zero & overlay.size,
+    );
+    final action = await showMenu<String>(
+      context: context,
+      position: position,
+      items: [
+        PopupMenuItem(
+          value: 'play',
+          child: ListTile(
+            dense: true,
+            leading: Icon(app.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+            title: Text(app.playing ? 'Pausar' : 'Reproducir'),
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'prev',
+          child: ListTile(dense: true, leading: Icon(Icons.skip_previous_rounded), title: Text('Anterior')),
+        ),
+        const PopupMenuItem(
+          value: 'next',
+          child: ListTile(dense: true, leading: Icon(Icons.skip_next_rounded), title: Text('Siguiente')),
+        ),
+        const PopupMenuItem(
+          value: 'stop',
+          child: ListTile(dense: true, leading: Icon(Icons.stop_rounded), title: Text('Detener')),
+        ),
+        const PopupMenuDivider(),
+        PopupMenuItem(
+          value: 'playlist',
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.queue_music_rounded),
+            title: Text(app.showPlaylist ? 'Ocultar lista' : 'Mostrar lista'),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'fullscreen',
+          child: ListTile(
+            dense: true,
+            leading: Icon(app.fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded),
+            title: Text(app.fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'),
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'fit',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.aspect_ratio_rounded),
+            title: Text('Cambiar ajuste de vídeo'),
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'sub',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.subtitles_rounded),
+            title: Text('Cargar subtítulos…'),
+          ),
+        ),
+        const PopupMenuDivider(),
+        const PopupMenuItem(
+          value: 'settings',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.tune_rounded),
+            title: Text('Preferencias'),
+          ),
+        ),
+      ],
+    );
+    if (!context.mounted || action == null) return;
+    switch (action) {
+      case 'play':
+        app.togglePlay();
+      case 'prev':
+        app.previous();
+      case 'next':
+        app.next();
+      case 'stop':
+        app.stop();
+      case 'playlist':
+        app.setShowPlaylist(!app.showPlaylist);
+      case 'fullscreen':
+        app.toggleFullscreen();
+      case 'fit':
+        final nextFit = switch (app.fit) {
+          BoxFit.cover => BoxFit.contain,
+          BoxFit.contain => BoxFit.fill,
+          _ => BoxFit.cover,
+        };
+        app.setFit(nextFit);
+      case 'sub':
+        app.pickSubtitle();
+      case 'settings':
+        showSettingsDialog(context, app);
+    }
+  }
+
   Widget _video(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return MouseRegion(
@@ -637,6 +692,7 @@ class _PlayerPageState extends State<PlayerPage> {
               behavior: HitTestBehavior.opaque,
               onTap: app.togglePlay,
               onDoubleTap: app.toggleFullscreen,
+              onSecondaryTapDown: (d) => _showContextMenu(context, d.globalPosition),
               child: app.switchingEngine
                   ? const ColoredBox(color: Colors.black)
                   : app.isVlcEngine

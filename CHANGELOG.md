@@ -1,3 +1,10 @@
+## 4.1.0
+- Primera versión estable de la serie 4.x.
+- Instancia única en Windows: al abrir nuevos archivos desde el Explorador, se envían a la ventana ya abierta y se trae al frente.
+- Menú contextual con clic derecho sobre el vídeo (reproducir/pausar, pistas, ajuste de vídeo, subtítulos, pantalla completa y preferencias).
+- Lista de reproducción reordenable arrastrando elementos desde su indicador, compatible con MPV y VLC, con pruebas unitarias añadidas.
+- Atajos de teclado unificados en `Shell` y optimización de `shouldRepaint` en la barra de progreso para evitar repintados innecesarios en pausa.
+
 ## 4.0.0
 - Persistencia nativa de ventana en Windows: recuerda tamaño, posición y estado maximizado entre sesiones, sincroniza pantalla completa con el sistema y guarda la posición exacta de reproducción al cerrar o pausar.
 - Biblioteca multimedia mejorada: usa el indicador de carga Material 3 Expressive, transiciones suaves entre estados y regresa automáticamente al reproductor al abrir un elemento.
