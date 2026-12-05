@@ -652,6 +652,15 @@ class SettingsPage extends StatelessWidget {
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
+                      title: const Text('Explorar todo el ordenador en Biblioteca'),
+                      subtitle: const Text(
+                        'Busca automáticamente vídeos y música en las unidades del equipo (omitiendo carpetas del sistema).',
+                      ),
+                      value: app.scanWholeComputer,
+                      onChanged: app.libraryEnabled ? app.setScanWholeComputer : null,
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
                       title: const Text('Recordar lista de reproducción'),
                       subtitle: const Text(
                         'Restaura la lista y el elemento seleccionado al volver a abrir la aplicación.',

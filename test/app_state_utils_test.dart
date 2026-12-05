@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xlc_m3_player/app_state.dart';
+import 'package:xlc_m3_player/pages/library_page.dart';
 
 void main() {
   group('Utilidades de AppState', () {
@@ -63,6 +64,28 @@ void main() {
       final res = computeReorderedPlaylist(['a', 'b', 'c'], 1, 2, 0);
       expect(res.items, ['c', 'a', 'b']);
       expect(res.activeIndex, 2);
+    });
+  });
+
+  group('Filtros y exclusiones de biblioteca', () {
+    test('excluye carpetas del sistema y ocultas', () {
+      expect(isExcludedSystemFolder(r'C:\Windows'), isTrue);
+      expect(isExcludedSystemFolder(r'C:\Program Files'), isTrue);
+      expect(isExcludedSystemFolder(r'C:\Users\user\.git'), isTrue);
+      expect(isExcludedSystemFolder(r'C:\Users\user\Videos'), isFalse);
+    });
+
+    test('divide archivos entre Todo, Vídeos y Música', () {
+      const files = ['clip.mp4', 'tema.mp3', 'serie.mkv', 'album.flac'];
+      expect(filterMediaByKind(files, LibraryMediaFilter.all), files);
+      expect(
+        filterMediaByKind(files, LibraryMediaFilter.videos),
+        ['clip.mp4', 'serie.mkv'],
+      );
+      expect(
+        filterMediaByKind(files, LibraryMediaFilter.music),
+        ['tema.mp3', 'album.flac'],
+      );
     });
   });
 }

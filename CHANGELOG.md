@@ -1,3 +1,9 @@
+## 4.2.0
+- Modo «Explorar todo el ordenador en Biblioteca» activable desde Ajustes (desactivado por defecto) para buscar vídeos y música en las unidades del equipo omitiendo carpetas del sistema.
+- División de Biblioteca entre **Todo**, **Vídeos** y **Música**, con iconos y contadores específicos por tipo.
+- Escaneo de biblioteca en segundo plano (`Isolate`) con caché persistente (`libraryCache`) para apertura instantánea sin bloquear la interfaz.
+- Nuevas pruebas unitarias de filtros/exclusiones de biblioteca y pruebas de widgets Material 3.
+
 ## 4.1.0
 - Primera versión estable de la serie 4.x.
 - Instancia única en Windows: al abrir nuevos archivos desde el Explorador, se envían a la ventana ya abierta y se trae al frente.

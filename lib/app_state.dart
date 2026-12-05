@@ -156,6 +156,7 @@ class AppState extends ChangeNotifier {
     musicAnimations = _prefs.getBool('musicAnimations') ?? true;
     libraryEnabled = _prefs.getBool('libraryEnabled') ?? true;
     recursiveFolderScan = _prefs.getBool('recursiveFolderScan') ?? true;
+    scanWholeComputer = _prefs.getBool('scanWholeComputer') ?? false;
     rememberPlaylist = _prefs.getBool('rememberPlaylist') ?? true;
     resumePlayback = _prefs.getBool('resumePlayback') ?? false;
     alwaysOnTop = _prefs.getBool('alwaysOnTop') ?? false;
@@ -291,6 +292,7 @@ class AppState extends ChangeNotifier {
   String? _musicMetadataPath;
   int _musicMetadataRequest = 0;
   late bool libraryEnabled;
+  late bool scanWholeComputer;
   late bool separateSeek;
 
   /// true: barra flotante sobre el video; false: barra fija bajo el video.
@@ -1280,6 +1282,12 @@ class AppState extends ChangeNotifier {
   void setRecursiveFolderScan(bool v) {
     recursiveFolderScan = v;
     _prefs.setBool('recursiveFolderScan', v);
+    notifyListeners();
+  }
+
+  void setScanWholeComputer(bool v) {
+    scanWholeComputer = v;
+    _prefs.setBool('scanWholeComputer', v);
     notifyListeners();
   }
 
