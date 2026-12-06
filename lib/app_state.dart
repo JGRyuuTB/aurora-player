@@ -192,6 +192,8 @@ class AppState extends ChangeNotifier {
             .toInt()];
     subtitleFontSize = (_prefs.getDouble('subtitleFontSize') ?? 24).clamp(14.0, 40.0).toDouble();
     audioPitch = (_prefs.getDouble('audioPitch') ?? 1.0).clamp(0.5, 2.0).toDouble();
+    audioDelayMs = (_prefs.getDouble('audioDelayMs') ?? 0.0).clamp(-5000.0, 5000.0).toDouble();
+    subtitleDelayMs = (_prefs.getDouble('subtitleDelayMs') ?? 0.0).clamp(-5000.0, 5000.0).toDouble();
     subtitleTextColor = _prefs.getInt('subtitleTextColor') ?? 0xFFFFFFFF;
     subtitleBackgroundColor = _prefs.getInt('subtitleBackgroundColor') ?? 0xAA000000;
     fit = switch (_prefs.getString('fit')) {
@@ -701,6 +703,7 @@ class AppState extends ChangeNotifier {
       await player.setShuffle(shuffle);
       if (position > Duration.zero) await player.seek(position);
     }
+    await _applyPlaybackDelays();
   }
 
   // ───────────────────────── Utilidades de interfaz ─────────────────────────
@@ -986,6 +989,7 @@ class AppState extends ChangeNotifier {
           if (requestId != _openRequestId) return;
           await player.open(Playlist(validPaths.map((path) => Media(path)).toList()));
         }
+        await _applyPlaybackDelays();
       });
     } catch (error) {
       if (requestId == _openRequestId) {
@@ -1480,6 +1484,7 @@ class AppState extends ChangeNotifier {
           );
           if (resumePosition > Duration.zero) await player.seek(resumePosition);
         }
+        await _applyPlaybackDelays();
         await _prefs.setStringList('savedPlaylist', valid);
         await _prefs.setInt('savedPlaylistIndex', savedIndex);
         toast('Lista de reproducción restaurada');
@@ -1839,34 +1844,38 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setAudioDelay(double ms) {
-    audioDelayMs = ms.clamp(-5000.0, 5000.0).toDouble();
-    final sec = audioDelayMs / 1000.0;
+  Future<void> _applyPlaybackDelays() async {
+    final audioSeconds = (audioDelayMs / 1000.0).toStringAsFixed(3);
+    final subtitleSeconds = (subtitleDelayMs / 1000.0).toStringAsFixed(3);
     if (isVlcEngine) {
       try {
-        (vlcController as dynamic).setAudioDelay(audioDelayMs.round());
+        await (vlcController as dynamic).setAudioDelay(audioDelayMs.round());
+      } catch (_) {}
+      try {
+        await (vlcController as dynamic).setSpuDelay(subtitleDelayMs.round());
       } catch (_) {}
     } else {
       try {
-        (player.platform as dynamic).setProperty('audio-delay', sec.toStringAsFixed(3));
+        await (player.platform as dynamic).setProperty('audio-delay', audioSeconds);
+      } catch (_) {}
+      try {
+        await (player.platform as dynamic).setProperty('sub-delay', subtitleSeconds);
       } catch (_) {}
     }
+  }
+
+  Future<void> setAudioDelay(double ms) async {
+    audioDelayMs = ms.clamp(-5000.0, 5000.0).toDouble();
+    await _prefs.setDouble('audioDelayMs', audioDelayMs);
+    await _applyPlaybackDelays();
     showOsd(Icons.audiotrack_rounded, 'Audio: ${audioDelayMs.round()} ms');
     notifyListeners();
   }
 
-  void setSubtitleDelay(double ms) {
+  Future<void> setSubtitleDelay(double ms) async {
     subtitleDelayMs = ms.clamp(-5000.0, 5000.0).toDouble();
-    final sec = subtitleDelayMs / 1000.0;
-    if (isVlcEngine) {
-      try {
-        (vlcController as dynamic).setSpuDelay(subtitleDelayMs.round());
-      } catch (_) {}
-    } else {
-      try {
-        (player.platform as dynamic).setProperty('sub-delay', sec.toStringAsFixed(3));
-      } catch (_) {}
-    }
+    await _prefs.setDouble('subtitleDelayMs', subtitleDelayMs);
+    await _applyPlaybackDelays();
     showOsd(Icons.subtitles_rounded, 'Subtítulos: ${subtitleDelayMs.round()} ms');
     notifyListeners();
   }
