@@ -391,6 +391,14 @@ class AppState extends ChangeNotifier {
   bool get hasMedia => currentPath != null;
   bool get isAudio => currentPath != null && isAudioFilePath(currentPath!);
 
+  String? _lastWindowTitle;
+  void _setWindowTitle(String? path) {
+    final title = path == null ? 'XLC M3 Player' : '${fileNameOf(path)} - XLC M3 Player';
+    if (_lastWindowTitle == title) return;
+    _lastWindowTitle = title;
+    windowManager.setTitle(title);
+  }
+
   Future<void> _loadMusicMetadata() async {
     final path = currentPath;
     if (path == _musicMetadataPath) return;
@@ -503,7 +511,7 @@ class AppState extends ChangeNotifier {
         }
       }
       if (_musicMetadataPath != currentPath) _loadMusicMetadata();
-      windowManager.setTitle('${fileNameOf(currentPath!)} - XLC M3 Player');
+      _setWindowTitle(currentPath);
       if (value.isReady && controller.isAttached && !_vlcVolumeInitialized) {
         _vlcVolumeInitialized = true;
         controller.setVolume((_prefs.getDouble('volume') ?? 100).round());
@@ -735,10 +743,10 @@ class AppState extends ChangeNotifier {
     index = pl.index;
     if (playlist.isEmpty) {
       currentPath = null;
-      windowManager.setTitle('XLC M3 Player');
+      _setWindowTitle(null);
     } else {
       currentPath = playlist[index.clamp(0, playlist.length - 1).toInt()];
-      windowManager.setTitle('${fileNameOf(currentPath!)} - XLC M3 Player');
+      _setWindowTitle(currentPath);
     }
     if (previousPath != currentPath) {
       _lastPositionSaveBucket = -1;
@@ -1103,7 +1111,7 @@ class AppState extends ChangeNotifier {
     playlist = [];
     index = 0;
     currentPath = null;
-    windowManager.setTitle('XLC M3 Player');
+    _setWindowTitle(null);
     await _prefs.remove('savedPlaylist');
     await _prefs.remove('savedPlaylistIndex');
     await _prefs.remove('lastPlaybackPath');
@@ -1155,7 +1163,7 @@ class AppState extends ChangeNotifier {
     _loadMusicMetadata();
     await _prefs.remove('lastPlaybackPath');
     await _prefs.remove('lastPositionMs');
-    windowManager.setTitle('XLC M3 Player');
+    _setWindowTitle(null);
     showOsd(Icons.stop_rounded, 'Detenido');
     notifyListeners();
   });
