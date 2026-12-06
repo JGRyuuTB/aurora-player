@@ -1,5 +1,3 @@
-import 'dart:io';
-
 /// Bandas estándar de ecualizador de 10 bandas (Hz).
 const kEqFrequencies = <String>[
   '31', '62', '125', '250', '500', '1k', '2k', '4k', '8k', '16k',
@@ -34,7 +32,29 @@ List<String> parseM3uContent(String content, {String? baseDir}) {
     if (isAbsWindows || line.startsWith('/') || baseDir == null || baseDir.isEmpty) {
       result.add(line);
     } else {
-      result.add('$baseDir${Platform.pathSeparator}$line');
+      // M3U es multiplataforma: normaliza las rutas relativas con '/',
+      // independientemente de si el proceso se ejecuta en Windows o Linux.
+      final separator = String.fromCharCode(92);
+      final normalizedBaseDir = baseDir
+          .replaceAll(separator, '/')
+          .replaceFirst(RegExp(r'/+
+  }
+  return result;
+}
+
+/// Genera el contenido UTF-8 de una lista `.m3u8` a partir de rutas o URLs.
+String buildM3uContent(List<String> paths) {
+  final buf = StringBuffer('#EXTM3U\n');
+  for (final p in paths) {
+    final name = p.split(RegExp(r'[\\/]')).last;
+    buf.writeln('#EXTINF:-1,$name');
+    buf.writeln(p);
+  }
+  return buf.toString();
+}
+), '');
+      final normalizedLine = line.replaceAll(separator, '/');
+      result.add('$normalizedBaseDir/$normalizedLine');
     }
   }
   return result;
