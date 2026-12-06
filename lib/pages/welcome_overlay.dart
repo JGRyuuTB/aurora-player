@@ -427,8 +427,8 @@ class _WelcomeOverlayState extends State<WelcomeOverlay> {
                 ),
                 Slider(
                   min: 0,
-                  max: 100,
-                  divisions: 100,
+                  max: 200,
+                  divisions: 200,
                   value: app.volume,
                   label: '${app.volume.round()} %',
                   onChanged: app.setVolume,

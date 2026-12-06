@@ -88,7 +88,7 @@ class CreditsPage extends StatelessWidget {
                         FadeSlideIn(
                           index: 3,
                           from: const Offset(0, 14),
-                          child: Text('Desarrollador principal', style: tt.titleLarge),
+                          child: Text('Colaboradores', style: tt.titleLarge),
                         ),
                         const SizedBox(height: 10),
                         FadeSlideIn(
@@ -111,7 +111,7 @@ class CreditsPage extends StatelessWidget {
                                   const SizedBox(width: 16),
                                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                     Text('# WaguriRyu', style: tt.titleMedium),
-                                    Text('@JGRyuuTB · Dirección y desarrollo de XLC M3 Player',
+                                    Text('@JGRyuuTB · Colaborador de XLC M3 Player',
                                       style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
                                   ])),
                                   const Icon(Icons.open_in_new_rounded),
@@ -121,7 +121,7 @@ class CreditsPage extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 20),
-                        Text('Colaboradores tecnológicos', style: tt.titleLarge),
+                        Text('Proyectos y tecnologías', style: tt.titleLarge),
                         const SizedBox(height: 4),
                         Text('Agradecimiento a los proyectos y autores de las herramientas utilizadas.',
                           style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),

@@ -1,6 +1,6 @@
 # XLC M3 Player
 
-**Versión 3.9.89** · Reproductor multimedia para Windows.
+**Versión 5.0.0** · Reproductor multimedia para Windows.
 
 Reproductor de video para Windows hecho con **Flutter + Material Design 3**
 y motores de reproducción **VLC/libVLC** (predeterminado) y **libmpv** (vía `media_kit`), seleccionables desde Ajustes: MP4, MKV, AVI, WEBM, MOV, FLV y más, con aceleración por hardware.
@@ -27,7 +27,7 @@ y motores de reproducción **VLC/libVLC** (predeterminado) y **libmpv** (vía `m
 
 ## Compilar con GitHub Actions
 1. Sube esta carpeta a un repositorio de GitHub (rama `main`).
-2. El workflow *Build Windows* obtiene dependencias, ejecuta pruebas automatizadas, compila la app, crea el instalador con **NSIS** y publica el **Release** `v<version>` (versión de `pubspec.yaml`) con un único archivo: `XLC-M3-Player-Setup.exe`.
+2. El workflow *Build Windows* obtiene dependencias, ejecuta pruebas automatizadas, compila la app, crea el instalador con **NSIS** y publica el **Release** `v<version>` (versión de `pubspec.yaml`) con el instalador `XLC-M3-Player-Setup.exe` y su checksum `XLC-M3-Player-Setup.exe.sha256`.
 3. Descarga el `.exe` desde **Releases**, ejecútalo y sigue el asistente (Siguiente → Instalar → Finalizar).
 
 ## Compilar en local
@@ -46,7 +46,7 @@ La app busca versiones nuevas en los Releases de GitHub (al iniciar y desde *Ayu
 
 ## Créditos y colaboradores
 
-**Desarrollador principal:** [# WaguriRyu](https://github.com/JGRyuuTB) — dirección del proyecto, integración de motores, interfaz, configuración, empaquetado y mantenimiento de XLC M3 Player.
+**Colaborador:** [# WaguriRyu](https://github.com/JGRyuuTB) — contribuciones al proyecto XLC M3 Player.
 
 **Colaboradores tecnológicos** (proyectos y herramientas integrados; no implica que sus equipos hayan contribuido directamente al código de XLC M3 Player):
 
