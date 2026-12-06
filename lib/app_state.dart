@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -1967,14 +1968,15 @@ class AppState extends ChangeNotifier {
       toast('La lista está vacía');
       return;
     }
-    final savePath = await FilePicker.saveFile(
+    final bytes = Uint8List.fromList(utf8.encode(buildM3uContent(playlist)));
+    final saveUri = await FilePicker.saveFile(
       dialogTitle: 'Guardar lista de reproducción',
       fileName: 'lista_xlc.m3u8',
       type: FileType.custom,
       allowedExtensions: const ['m3u8', 'm3u'],
+      bytes: bytes,
     );
-    if (savePath == null || savePath.isEmpty) return;
-    await File(savePath).writeAsString(buildM3uContent(playlist));
+    if (saveUri == null) return;
     toast('Lista guardada');
   }
 
