@@ -80,6 +80,13 @@ Future<void> showEqualizerDialog(BuildContext context, AppState app) async {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Preajustes de ecualizador', style: tt.titleSmall),
+                  if (app.isVlcEngine) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'El ecualizador de 10 bandas solo está disponible con MPV. Cambia a MPV para modificarlo.',
+                      style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
@@ -89,7 +96,7 @@ Future<void> showEqualizerDialog(BuildContext context, AppState app) async {
                         ChoiceChip(
                           label: Text(name),
                           selected: app.eqPreset == name,
-                          onSelected: (_) => app.applyEqPreset(name),
+                          onSelected: app.isVlcEngine ? null : (_) => app.applyEqPreset(name),
                         ),
                     ],
                   ),
@@ -114,7 +121,7 @@ Future<void> showEqualizerDialog(BuildContext context, AppState app) async {
                                       min: -12,
                                       max: 12,
                                       value: app.eqBands[i],
-                                      onChanged: (v) => app.setEqBand(i, v),
+                                      onChanged: app.isVlcEngine ? null : (v) => app.setEqBand(i, v),
                                     ),
                                   ),
                                 ),
