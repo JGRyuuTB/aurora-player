@@ -32,29 +32,14 @@ List<String> parseM3uContent(String content, {String? baseDir}) {
     if (isAbsWindows || line.startsWith('/') || baseDir == null || baseDir.isEmpty) {
       result.add(line);
     } else {
-      // M3U es multiplataforma: normaliza las rutas relativas con '/',
-      // independientemente de si el proceso se ejecuta en Windows o Linux.
+      // M3U es multiplataforma: usa siempre '/' para rutas relativas.
       final separator = String.fromCharCode(92);
-      final normalizedBaseDir = baseDir
-          .replaceAll(separator, '/')
-          .replaceFirst(RegExp(r'/+
-  }
-  return result;
-}
-
-/// Genera el contenido UTF-8 de una lista `.m3u8` a partir de rutas o URLs.
-String buildM3uContent(List<String> paths) {
-  final buf = StringBuffer('#EXTM3U\n');
-  for (final p in paths) {
-    final name = p.split(RegExp(r'[\\/]')).last;
-    buf.writeln('#EXTINF:-1,$name');
-    buf.writeln(p);
-  }
-  return buf.toString();
-}
-), '');
+      var normalizedBaseDir = baseDir.replaceAll(separator, '/');
+      while (normalizedBaseDir.endsWith('/')) {
+        normalizedBaseDir = normalizedBaseDir.substring(0, normalizedBaseDir.length - 1);
+      }
       final normalizedLine = line.replaceAll(separator, '/');
-      result.add('$normalizedBaseDir/$normalizedLine');
+      result.add('${normalizedBaseDir}/${normalizedLine}');
     }
   }
   return result;
@@ -64,7 +49,7 @@ String buildM3uContent(List<String> paths) {
 String buildM3uContent(List<String> paths) {
   final buf = StringBuffer('#EXTM3U\n');
   for (final p in paths) {
-    final name = p.split(RegExp(r'[\\/]')).last;
+    final name = p.split(RegExp(r'[\\/]+')).last;
     buf.writeln('#EXTINF:-1,$name');
     buf.writeln(p);
   }
