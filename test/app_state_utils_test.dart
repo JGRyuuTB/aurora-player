@@ -107,6 +107,16 @@ void main() {
       expect(isNetworkUrl(r'C:\Videos\clip.mp4'), isFalse);
     });
 
+    test('construye URI de VLC según sea red o ruta local', () {
+      final https = mediaUriForPath('https://example.com/live.m3u8');
+      final rtsp = mediaUriForPath('rtsp://192.168.1.10/stream');
+      final local = mediaUriForPath(r'C:\Videos\clip.mp4');
+      expect(https.scheme, 'https');
+      expect(https.host, 'example.com');
+      expect(rtsp.scheme, 'rtsp');
+      expect(local.scheme, 'file');
+    });
+
     test('ofrece presets de ecualizador de 10 bandas y traducciones', () {
       expect(kEqPresets['Plano']?.length, 10);
       expect(kEqPresets['Cine']?.length, 10);

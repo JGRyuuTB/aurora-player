@@ -54,6 +54,10 @@ bool isNetworkUrl(String path) {
           uri.scheme == 'udp');
 }
 
+/// Convierte una fuente multimedia sin confundir URL de red con rutas locales.
+Uri mediaUriForPath(String path) =>
+    isNetworkUrl(path) ? Uri.parse(path) : Uri.file(path);
+
 String fileNameOf(String path) => path.split(RegExp(r'[\\/]')).last;
 
 String speedLabel(double r) =>
@@ -472,9 +476,12 @@ class AppState extends ChangeNotifier {
     final controller = _vlcController;
     if (!isVlcEngine || controller == null) return;
     final value = controller.value;
+    final wasPlaying = playing;
     playing = value.isPlaying;
     setKeepAwake(active: playing, keepDisplay: !isAudio);
-    if (!playing) {
+    // Guardar forzosamente solo al pasar de reproducción a pausa/detención.
+    // El listener de VLC también se dispara periódicamente mientras está pausado.
+    if (wasPlaying && !playing) {
       _lastPositionSaveBucket = -1;
       _savePlaybackPosition(value.position, force: true);
     }
@@ -653,7 +660,7 @@ class AppState extends ChangeNotifier {
     if (engine == PlaybackEngine.vlc) {
       await vlcController.setPlaylist(
         paths.asMap().entries.map((entry) => VlcMediaSource(
-          uri: Uri.file(entry.value),
+          uri: mediaUriForPath(entry.value),
           startPosition: entry.key == selectedIndex ? position : Duration.zero,
         )).toList(),
         initialIndex: selectedIndex,
@@ -1001,7 +1008,7 @@ class AppState extends ChangeNotifier {
       if (_stopped || !vlcController.isAttached) {
         _stopped = false;
         await vlcController.setPlaylist(
-          playlist.map((path) => VlcMediaSource(uri: Uri.file(path))).toList(),
+          playlist.map((path) => VlcMediaSource(uri: mediaUriForPath(path))).toList(),
           initialIndex: i, autoPlay: true, autoAdvance: true,
         );
       } else {
@@ -1059,7 +1066,7 @@ class AppState extends ChangeNotifier {
           index = result.activeIndex;
           await vlcController.setPlaylist(
             playlist.asMap().entries.map((entry) => VlcMediaSource(
-              uri: Uri.file(entry.value),
+              uri: mediaUriForPath(entry.value),
               startPosition: entry.key == index ? position : Duration.zero,
             )).toList(),
             initialIndex: index,
@@ -1248,7 +1255,7 @@ class AppState extends ChangeNotifier {
       final wasPlaying = playing;
       await vlcController.setPlaylist(
         playlist.asMap().entries.map((entry) => VlcMediaSource(
-          uri: Uri.file(entry.value),
+          uri: mediaUriForPath(entry.value),
           startPosition: entry.key == index ? position : Duration.zero,
         )).toList(),
         initialIndex: index,
@@ -1294,7 +1301,7 @@ class AppState extends ChangeNotifier {
           final selectedIndex = found < 0 ? 0 : found;
           await vlcController.setPlaylist(
             original.asMap().entries.map((entry) => VlcMediaSource(
-              uri: Uri.file(entry.value),
+              uri: mediaUriForPath(entry.value),
               startPosition: entry.key == selectedIndex ? position : Duration.zero,
             )).toList(),
             initialIndex: selectedIndex,
@@ -1419,7 +1426,7 @@ class AppState extends ChangeNotifier {
     final previouslySelected = saved[oldIndex];
     final checks = await Future.wait(saved.map((path) async {
       try {
-        return _isMedia(path) && await File(path).exists();
+        return isNetworkUrl(path) || (_isMedia(path) && await File(path).exists());
       } on FileSystemException {
         return false;
       }
@@ -1454,7 +1461,7 @@ class AppState extends ChangeNotifier {
         if (isVlcEngine) {
           await vlcController.setPlaylist(
             valid.asMap().entries.map((entry) => VlcMediaSource(
-              uri: Uri.file(entry.value),
+              uri: mediaUriForPath(entry.value),
               startPosition: entry.key == savedIndex ? resumePosition : Duration.zero,
             )).toList(),
             initialIndex: savedIndex,
