@@ -15,7 +15,14 @@ class PlaylistPanel extends StatefulWidget {
 
 class _PlaylistPanelState extends State<PlaylistPanel> {
   int _tab = 0;
+  final TextEditingController _filterCtrl = TextEditingController();
   AppState get app => widget.app;
+
+  @override
+  void dispose() {
+    _filterCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -98,6 +105,16 @@ class _PlaylistPanelState extends State<PlaylistPanel> {
                               icon: const Icon(Icons.create_new_folder_rounded),
                               onPressed: app.pickFolderAndAdd,
                             ),
+                            IconButton(
+                              tooltip: 'Importar .m3u/.m3u8',
+                              icon: const Icon(Icons.playlist_play_rounded),
+                              onPressed: app.importM3u,
+                            ),
+                            IconButton(
+                              tooltip: 'Guardar .m3u8',
+                              icon: const Icon(Icons.save_alt_rounded),
+                              onPressed: app.playlist.isEmpty ? null : app.exportM3u,
+                            ),
                             const Spacer(),
                             IconButton(
                               tooltip: 'Vaciar lista',
@@ -179,19 +196,61 @@ class _PlaylistPanelState extends State<PlaylistPanel> {
         ),
       );
     }
-    return ReorderableListView.builder(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-      buildDefaultDragHandles: false,
-      itemCount: app.playlist.length,
-      onReorder: app.reorderPlaylist,
-      itemBuilder: (context, i) => FadeSlideIn(
-        key: ValueKey('pl-${app.playlist[i]}-$i'),
-        index: i,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: _tile(context, i),
+    final query = _filterCtrl.text.trim().toLowerCase();
+    final indices = [
+      for (var i = 0; i < app.playlist.length; i++)
+        if (query.isEmpty || fileNameOf(app.playlist[i]).toLowerCase().contains(query)) i,
+    ];
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+          child: TextField(
+            controller: _filterCtrl,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: 'Filtrar lista…',
+              prefixIcon: const Icon(Icons.search_rounded, size: 18),
+              suffixIcon: _filterCtrl.text.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 16),
+                      onPressed: () {
+                        _filterCtrl.clear();
+                        setState(() {});
+                      },
+                    ),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+            ),
+          ),
         ),
-      ),
+        Expanded(
+          child: query.isNotEmpty
+              ? ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                  itemCount: indices.length,
+                  itemBuilder: (context, idx) => Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: _tile(context, indices[idx]),
+                  ),
+                )
+              : ReorderableListView.builder(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                  buildDefaultDragHandles: false,
+                  itemCount: app.playlist.length,
+                  onReorder: app.reorderPlaylist,
+                  itemBuilder: (context, i) => FadeSlideIn(
+                    key: ValueKey('pl-${app.playlist[i]}-$i'),
+                    index: i,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: _tile(context, i),
+                    ),
+                  ),
+                ),
+        ),
+      ],
     );
   }
 

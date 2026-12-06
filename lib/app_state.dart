@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -10,8 +11,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/legacy.dart';
 import 'package:vlc_player/vlc_player.dart';
 
+import 'l10n/app_strings.dart';
 import 'pages/settings_page.dart' show showUpdateDialog;
+import 'services/win32_power.dart';
 import 'updater.dart';
+import 'utils/m3u_utils.dart';
 import 'widgets/m3_widgets.dart' show ProgressStyle;
 
 /// Paleta semilla para generar el esquema de color Material 3.
@@ -37,6 +41,16 @@ const kAudioExtensions = <String>['mp3', 'flac', 'wav', 'ogg', 'm4a', 'aac', 'op
 bool isAudioFilePath(String path) {
   final dot = path.lastIndexOf('.');
   return dot >= 0 && kAudioExtensions.contains(path.substring(dot + 1).toLowerCase());
+}
+
+bool isNetworkUrl(String path) {
+  final uri = Uri.tryParse(path.trim());
+  return uri != null &&
+      (uri.scheme == 'http' ||
+          uri.scheme == 'https' ||
+          uri.scheme == 'rtsp' ||
+          uri.scheme == 'rtmp' ||
+          uri.scheme == 'udp');
 }
 
 String fileNameOf(String path) => path.split(RegExp(r'[\\/]')).last;
@@ -181,11 +195,29 @@ class AppState extends ChangeNotifier {
       _ => BoxFit.cover,
     };
     recents = List.of(_prefs.getStringList('recents') ?? const []);
+    final rawTs = _prefs.getString('recentTimestamps');
+    if (rawTs != null) {
+      try {
+        final decoded = jsonDecode(rawTs);
+        if (decoded is Map<String, dynamic>) {
+          for (final entry in decoded.entries) {
+            if (entry.value is int) recentTimestamps[entry.key] = entry.value as int;
+          }
+        }
+      } catch (_) {}
+    }
+    eqPreset = _prefs.getString('eqPreset') ?? 'Plano';
+    final savedEq = _prefs.getStringList('eqBands');
+    if (savedEq != null && savedEq.length == 10) {
+      eqBands = savedEq.map((e) => double.tryParse(e) ?? 0.0).toList();
+    } else {
+      eqBands = List<double>.of(kEqPresets[eqPreset] ?? kEqPresets['Plano']!);
+    }
     performanceProfile = PlaybackProfile.values[(_prefs.getInt('performanceProfile') ?? PlaybackProfile.balanced.index).clamp(0, PlaybackProfile.values.length - 1).toInt()];
     playbackEngine = PlaybackEngine.values[(_prefs.getInt('playbackEngine') ?? PlaybackEngine.vlc.index).clamp(0, PlaybackEngine.values.length - 1).toInt()];
     _cacheSize = switch (performanceProfile) { PlaybackProfile.batterySaver => 16 * 1024 * 1024, PlaybackProfile.balanced => 32 * 1024 * 1024, PlaybackProfile.performance => 64 * 1024 * 1024 };
     _prefs.remove('startBothEngines'); // Elimina la preferencia obsoleta: ahora solo arranca el motor elegido.
-    volume = (_prefs.getDouble('volume') ?? 100).clamp(0.0, 100.0).toDouble();
+    volume = (_prefs.getDouble('volume') ?? 100).clamp(0.0, 200.0).toDouble();
     if (playbackEngine == PlaybackEngine.mpv) {
       _initializeMpv();
     } else {
@@ -272,6 +304,26 @@ class AppState extends ChangeNotifier {
   late int paletteIndex;
   late bool useSystemAccent;
   late List<String> recents;
+  final Map<String, int> recentTimestamps = {};
+
+  // Funciones avanzadas de reproducción
+  bool pipMode = false;
+  Rect? _prePipBounds;
+  bool _prePipAlwaysOnTop = false;
+  bool _prePipMinimal = false;
+  Duration? loopA;
+  Duration? loopB;
+  int videoRotation = 0;
+  bool videoFlipH = false;
+  double audioDelayMs = 0;
+  double subtitleDelayMs = 0;
+  late List<double> eqBands;
+  late String eqPreset;
+  Timer? _sleepTimer;
+  Duration? sleepRemaining;
+  bool sleepAfterCurrent = false;
+
+  AppStrings get strings => AppStrings.of(languageCode);
 
   // Lista de reproducción (fuente de verdad: el propio reproductor)
   List<String> playlist = [];
@@ -365,6 +417,7 @@ class AppState extends ChangeNotifier {
       instance.stream.playing.listen((v) {
         if (isVlcEngine) return;
         playing = v;
+        setKeepAwake(active: v, keepDisplay: !isAudio);
         if (!v) { _lastPositionSaveBucket = -1; _savePlaybackPosition(instance.state.position, force: true); }
         notifyListeners();
       }),
@@ -375,7 +428,12 @@ class AppState extends ChangeNotifier {
       instance.stream.audioBitrate.listen((_) { if (!isVlcEngine) notifyListeners(); }),
       instance.stream.rate.listen((_) { if (!isVlcEngine) notifyListeners(); }),
       instance.stream.pitch.listen((_) { if (!isVlcEngine) notifyListeners(); }),
-      instance.stream.position.listen((position) { if (!isVlcEngine) _savePlaybackPosition(position); }),
+      instance.stream.position.listen((position) {
+        if (!isVlcEngine) {
+          _savePlaybackPosition(position);
+          _checkAbLoop(position);
+        }
+      }),
       instance.stream.error.listen((message) { if (!isVlcEngine) toast('Error de reproducción: $message'); }),
     ]);
   }
@@ -414,15 +472,26 @@ class AppState extends ChangeNotifier {
     if (!isVlcEngine || controller == null) return;
     final value = controller.value;
     playing = value.isPlaying;
+    setKeepAwake(active: playing, keepDisplay: !isAudio);
     if (!playing) {
       _lastPositionSaveBucket = -1;
       _savePlaybackPosition(value.position, force: true);
     }
     final sources = controller.playlist;
     if (sources.isNotEmpty && !_stopped) {
+      final previousPath = currentPath;
       playlist = sources.map((source) => source.uri.scheme == 'file' ? source.uri.toFilePath() : source.uri.toString()).toList();
       index = (controller.playlistIndex ?? index).clamp(0, playlist.length - 1).toInt();
       currentPath = playlist[index];
+      if (previousPath != null && previousPath != currentPath) {
+        loopA = null;
+        loopB = null;
+        if (sleepAfterCurrent) {
+          sleepAfterCurrent = false;
+          vlcController.pause();
+          showOsd(Icons.bedtime_rounded, 'Temporizador completado');
+        }
+      }
       if (_musicMetadataPath != currentPath) _loadMusicMetadata();
       windowManager.setTitle('${fileNameOf(currentPath!)} - XLC M3 Player');
       if (value.isReady && controller.isAttached && !_vlcVolumeInitialized) {
@@ -432,6 +501,7 @@ class AppState extends ChangeNotifier {
       }
       if (value.isReady && _vlcTrackPath != currentPath) _refreshVlcTracks();
       _savePlaybackPosition(value.position);
+      _checkAbLoop(value.position);
     }
     notifyListeners();
   }
@@ -676,13 +746,22 @@ class AppState extends ChangeNotifier {
   }
 
   void _addRecents(Iterable<String> paths) {
+    final now = DateTime.now().millisecondsSinceEpoch;
     for (final path in paths) {
       recents
         ..remove(path)
         ..insert(0, path);
+      recentTimestamps[path] = now;
     }
-    if (recents.length > 20) recents.removeRange(20, recents.length);
+    if (recents.length > 30) {
+      final removed = recents.sublist(30);
+      recents.removeRange(30, recents.length);
+      for (final r in removed) {
+        recentTimestamps.remove(r);
+      }
+    }
     _prefs.setStringList('recents', recents);
+    _prefs.setString('recentTimestamps', jsonEncode(recentTimestamps));
   }
 
   Future<void> pickAndOpen() async {
@@ -805,7 +884,10 @@ class AppState extends ChangeNotifier {
     final shouldAppend = append && playlist.isNotEmpty && !_stopped;
     final requestId = shouldAppend ? _openRequestId : ++_openRequestId;
 
-    final existence = await Future.wait(paths.map((path) => File(path).exists()));
+    final existence = await Future.wait(paths.map((path) async {
+      if (isNetworkUrl(path)) return true;
+      return File(path).exists();
+    }));
     if (!shouldAppend && requestId != _openRequestId) return;
     final validPaths = <String>[
       for (var i = 0; i < paths.length; i++)
@@ -825,7 +907,8 @@ class AppState extends ChangeNotifier {
         await _enqueuePlayerOperation(() async {
           if (isVlcEngine) {
             for (final path in validPaths) {
-              await vlcController.addToPlaylist(VlcMediaSource(uri: Uri.file(path)));
+              await vlcController.addToPlaylist(VlcMediaSource(
+                  uri: isNetworkUrl(path) ? Uri.parse(path) : Uri.file(path)));
             }
           } else {
             for (final path in validPaths) {
@@ -869,7 +952,10 @@ class AppState extends ChangeNotifier {
           if (requestId != _openRequestId) return;
           final isAudio = isAudioFilePath(validPaths.first);
           await vlcController.setPlaylist(
-            validPaths.map((path) => VlcMediaSource(uri: Uri.file(path))).toList(),
+            validPaths
+                .map((path) => VlcMediaSource(
+                    uri: isNetworkUrl(path) ? Uri.parse(path) : Uri.file(path)))
+                .toList(),
             autoPlay: isAudio, autoAdvance: true,
           );
           if (!isAudio &&
@@ -1015,13 +1101,17 @@ class AppState extends ChangeNotifier {
 
   Future<void> removeRecent(String path) async {
     recents.remove(path);
+    recentTimestamps.remove(path);
     await _prefs.setStringList('recents', recents);
+    await _prefs.setString('recentTimestamps', jsonEncode(recentTimestamps));
     notifyListeners();
   }
 
   Future<void> clearRecents() async {
     recents.clear();
+    recentTimestamps.clear();
     await _prefs.setStringList('recents', recents);
+    await _prefs.remove('recentTimestamps');
     notifyListeners();
   }
 
@@ -1100,7 +1190,7 @@ class AppState extends ChangeNotifier {
   // ───────────────────────── Volumen / velocidad ─────────────────────────
 
   void setVolume(double v) {
-    final value = v.clamp(0.0, 100.0).toDouble();
+    final value = v.clamp(0.0, 200.0).toDouble();
     // Mantener un único valor observable para ambos motores evita que el
     // slider vuelva al valor anterior al terminar el gesto de arrastre.
     volume = value;
@@ -1115,9 +1205,9 @@ class AppState extends ChangeNotifier {
 
   void volumeBy(double delta) {
     final current = volume;
-    final v = (current + delta).clamp(0.0, 100.0).toDouble();
+    final v = (current + delta).clamp(0.0, 200.0).toDouble();
     setVolume(v);
-    showOsd(volumeIcon(v), '${v.round()} %', progress: v / 100);
+    showOsd(volumeIcon(v), '${v.round()} %', progress: (v / 200).clamp(0.0, 1.0));
   }
 
   void toggleMute() {
@@ -1637,8 +1727,278 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ───────────────────────── Funciones avanzadas ─────────────────────────
+
+  Future<void> openUrl(String rawUrl, {bool append = false}) async {
+    final trimmed = rawUrl.trim();
+    if (!isNetworkUrl(trimmed)) {
+      toast('URL no válida (usa http://, https:// o rtsp://)');
+      return;
+    }
+    await openFiles([trimmed], append: append);
+  }
+
+  Future<void> togglePipMode() async {
+    if (pipMode) {
+      pipMode = false;
+      minimal = _prePipMinimal;
+      alwaysOnTop = _prePipAlwaysOnTop;
+      await windowManager.setAlwaysOnTop(alwaysOnTop);
+      await windowManager.setMinimumSize(const Size(900, 560));
+      if (_prePipBounds != null) {
+        await windowManager.setBounds(_prePipBounds!);
+      }
+      showOsd(Icons.picture_in_picture_alt_rounded, 'Modo normal');
+    } else {
+      if (fullscreen) await setFullscreen(false);
+      _prePipBounds = await windowManager.getBounds();
+      _prePipAlwaysOnTop = alwaysOnTop;
+      _prePipMinimal = minimal;
+      pipMode = true;
+      minimal = true;
+      alwaysOnTop = true;
+      await windowManager.setMinimumSize(const Size(320, 190));
+      await windowManager.setSize(const Size(440, 260));
+      await windowManager.setAlwaysOnTop(true);
+      showOsd(Icons.picture_in_picture_alt_rounded, 'Mini-reproductor (PiP)');
+    }
+    notifyListeners();
+  }
+
+  Duration get currentPosition =>
+      isVlcEngine ? (vlcController.value.position) : player.state.position;
+
+  Duration get currentDuration =>
+      isVlcEngine ? (vlcController.value.duration) : player.state.duration;
+
+  void setLoopA() {
+    if (currentPath == null) return;
+    loopA = currentPosition;
+    if (loopB != null && loopB! <= loopA!) loopB = null;
+    showOsd(Icons.repeat_rounded, 'Punto A fijado');
+    notifyListeners();
+  }
+
+  void setLoopB() {
+    if (currentPath == null || loopA == null) {
+      toast('Fija primero el punto A');
+      return;
+    }
+    final pos = currentPosition;
+    if (pos <= loopA!) {
+      toast('El punto B debe ser posterior al punto A');
+      return;
+    }
+    loopB = pos;
+    showOsd(Icons.repeat_on_rounded, 'Bucle A-B activado');
+    notifyListeners();
+  }
+
+  void clearLoopAB() {
+    loopA = null;
+    loopB = null;
+    showOsd(Icons.repeat_rounded, 'Bucle A-B desactivado');
+    notifyListeners();
+  }
+
+  void _checkAbLoop(Duration pos) {
+    final a = loopA;
+    final b = loopB;
+    if (a != null && b != null && pos >= b) {
+      if (isVlcEngine) {
+        vlcController.seekTo(a);
+      } else {
+        player.seek(a);
+      }
+    }
+  }
+
+  void rotateVideo() {
+    videoRotation = (videoRotation + 90) % 360;
+    showOsd(Icons.rotate_right_rounded, 'Rotación $videoRotation°');
+    notifyListeners();
+  }
+
+  void toggleFlipVideo() {
+    videoFlipH = !videoFlipH;
+    showOsd(Icons.flip_rounded, videoFlipH ? 'Espejo activado' : 'Espejo desactivado');
+    notifyListeners();
+  }
+
+  void resetVideoTransform() {
+    videoRotation = 0;
+    videoFlipH = false;
+    notifyListeners();
+  }
+
+  void setAudioDelay(double ms) {
+    audioDelayMs = ms.clamp(-5000.0, 5000.0).toDouble();
+    final sec = audioDelayMs / 1000.0;
+    if (isVlcEngine) {
+      try {
+        (vlcController as dynamic).setAudioDelay(audioDelayMs.round());
+      } catch (_) {}
+    } else {
+      try {
+        (player.platform as dynamic).setProperty('audio-delay', sec.toStringAsFixed(3));
+      } catch (_) {}
+    }
+    showOsd(Icons.audiotrack_rounded, 'Audio: ${audioDelayMs.round()} ms');
+    notifyListeners();
+  }
+
+  void setSubtitleDelay(double ms) {
+    subtitleDelayMs = ms.clamp(-5000.0, 5000.0).toDouble();
+    final sec = subtitleDelayMs / 1000.0;
+    if (isVlcEngine) {
+      try {
+        (vlcController as dynamic).setSpuDelay(subtitleDelayMs.round());
+      } catch (_) {}
+    } else {
+      try {
+        (player.platform as dynamic).setProperty('sub-delay', sec.toStringAsFixed(3));
+      } catch (_) {}
+    }
+    showOsd(Icons.subtitles_rounded, 'Subtítulos: ${subtitleDelayMs.round()} ms');
+    notifyListeners();
+  }
+
+  void setEqBand(int band, double db) {
+    if (band < 0 || band >= 10) return;
+    eqBands[band] = db.clamp(-12.0, 12.0).toDouble();
+    eqPreset = 'Personalizado';
+    _applyEqualizer();
+    notifyListeners();
+  }
+
+  void applyEqPreset(String name) {
+    final preset = kEqPresets[name];
+    if (preset == null) return;
+    eqPreset = name;
+    eqBands = List<double>.of(preset);
+    _applyEqualizer();
+    showOsd(Icons.equalizer_rounded, 'EQ: $name');
+    notifyListeners();
+  }
+
+  void _applyEqualizer() {
+    _prefs.setString('eqPreset', eqPreset);
+    _prefs.setStringList('eqBands', eqBands.map((e) => e.toStringAsFixed(1)).toList());
+    final isFlat = eqBands.every((v) => v.abs() < 0.05);
+    if (!isVlcEngine) {
+      try {
+        if (isFlat) {
+          (player.platform as dynamic).setProperty('af', '');
+        } else {
+          final gains = eqBands.asMap().entries
+              .map((e) => '${e.key + 1}b=${(e.value + 12.0).clamp(0.0, 24.0).toStringAsFixed(1)}')
+              .join(':');
+          (player.platform as dynamic).setProperty('af', 'superequalizer=$gains');
+        }
+      } catch (_) {}
+    }
+  }
+
+  Future<void> takeScreenshot() async {
+    if (currentPath == null) return;
+    try {
+      final home = Platform.environment['USERPROFILE'] ?? Directory.current.path;
+      final outDir = Directory('$home${Platform.pathSeparator}Pictures${Platform.pathSeparator}XLC M3 Player');
+      if (!await outDir.exists()) await outDir.create(recursive: true);
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final outPath = '${outDir.path}${Platform.pathSeparator}xlc_$stamp.png';
+      if (!isVlcEngine) {
+        final bytes = await player.screenshot();
+        if (bytes != null && bytes.isNotEmpty) {
+          await File(outPath).writeAsBytes(bytes);
+          showOsd(Icons.camera_alt_rounded, 'Captura guardada');
+          toast('Captura guardada en $outPath');
+          return;
+        }
+      } else {
+        await (vlcController as dynamic).takeSnapshot(File(outPath));
+        showOsd(Icons.camera_alt_rounded, 'Captura guardada');
+        toast('Captura guardada en $outPath');
+        return;
+      }
+      toast('No se pudo capturar el fotograma actual');
+    } catch (e) {
+      toast('Error al capturar fotograma: $e');
+    }
+  }
+
+  void setSleepTimer(Duration? duration, {bool afterCurrent = false}) {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    sleepRemaining = duration;
+    sleepAfterCurrent = afterCurrent;
+    if (afterCurrent) {
+      showOsd(Icons.bedtime_rounded, 'Pausar al terminar el vídeo');
+      notifyListeners();
+      return;
+    }
+    if (duration == null) {
+      showOsd(Icons.bedtime_off_rounded, 'Temporizador desactivado');
+      notifyListeners();
+      return;
+    }
+    showOsd(Icons.bedtime_rounded, 'Temporizador: ${duration.inMinutes} min');
+    _sleepTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      final rem = sleepRemaining;
+      if (rem == null || rem <= const Duration(seconds: 1)) {
+        t.cancel();
+        _sleepTimer = null;
+        sleepRemaining = null;
+        if (playing) togglePlay();
+        showOsd(Icons.bedtime_rounded, 'Temporizador completado');
+        notifyListeners();
+      } else {
+        sleepRemaining = rem - const Duration(seconds: 1);
+        notifyListeners();
+      }
+    });
+    notifyListeners();
+  }
+
+  void cancelSleepTimer() => setSleepTimer(null);
+
+  Future<void> exportM3u() async {
+    if (playlist.isEmpty) {
+      toast('La lista está vacía');
+      return;
+    }
+    final savePath = await FilePicker.saveFile(
+      dialogTitle: 'Guardar lista de reproducción',
+      fileName: 'lista_xlc.m3u8',
+      type: FileType.custom,
+      allowedExtensions: const ['m3u8', 'm3u'],
+    );
+    if (savePath == null || savePath.isEmpty) return;
+    await File(savePath).writeAsString(buildM3uContent(playlist));
+    toast('Lista guardada');
+  }
+
+  Future<void> importM3u() async {
+    final picked = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['m3u', 'm3u8'],
+    );
+    if (picked.isEmpty) return;
+    final path = picked.first.path;
+    if (path == null) return;
+    final content = await File(path).readAsString();
+    final items = parseM3uContent(content, baseDir: File(path).parent.path);
+    if (items.isEmpty) {
+      toast('La lista no contiene rutas válidas');
+      return;
+    }
+    await openFiles(items);
+  }
+
   @override
   void dispose() {
+    _sleepTimer?.cancel();
+    setKeepAwake(active: false);
     _musicMetadataRequest++;
     for (final s in _subs) {
       s.cancel();

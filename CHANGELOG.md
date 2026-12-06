@@ -1,3 +1,12 @@
+## 5.0.0
+- Mini-reproductor flotante (PiP) siempre visible con restauración automática de ventana.
+- Reproducción de URLs y streams de red (`Ctrl+U`, HTTP/HTTPS/RTSP) e importación/exportación de listas `.m3u`/`.m3u8`.
+- Ecualizador de audio de 10 bandas con preajustes, ganancia de volumen hasta 200 % y sincronización de audio/subtítulos (+/- ms).
+- Bucle A-B, rotación de vídeo (90°/180°/270°), espejo horizontal y captura de fotogramas.
+- Temporizador de apagado (Sleep Timer) y panel de estadísticas de reproducción (`Ctrl+I`).
+- Prevención nativa de suspensión en Windows durante la reproducción (`SetThreadExecutionState` vía FFI).
+- Buscador en la lista de reproducción, búsqueda y agrupación por fecha en Recientes, diccionario multiidioma (`AppStrings`) y publicación automática de `.sha256` en Releases.
+
 ## 4.2.0
 - Modo «Explorar todo el ordenador en Biblioteca» activable desde Ajustes (desactivado por defecto) para buscar vídeos y música en las unidades del equipo omitiendo carpetas del sistema.
 - División de Biblioteca entre **Todo**, **Vídeos** y **Música**, con iconos y contadores específicos por tipo.

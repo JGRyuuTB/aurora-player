@@ -13,6 +13,7 @@ import 'package:vlc_player/vlc_player.dart';
 
 import '../app_state.dart';
 import '../widgets/m3_widgets.dart';
+import '../widgets/player_dialogs.dart';
 import 'settings_page.dart';
 
 class PlayerPage extends StatefulWidget {
@@ -545,17 +546,17 @@ class _PlayerPageState extends State<PlayerPage> {
                     FilledButton.icon(
                       onPressed: app.pickAndOpen,
                       icon: const Icon(Icons.video_file_rounded),
-                      label: const Text('Abrir archivo'),
+                      label: Text(app.strings.openFile),
                     ),
                     FilledButton.tonalIcon(
                       onPressed: app.pickFolderAndOpen,
                       icon: const Icon(Icons.folder_open_rounded),
-                      label: const Text('Abrir carpeta'),
+                      label: Text(app.strings.openFolder),
                     ),
                     OutlinedButton.icon(
                       onPressed: () => showSettingsDialog(context, app),
                       icon: const Icon(Icons.tune_rounded),
-                      label: const Text('Preferencias'),
+                      label: Text(app.strings.preferences),
                     ),
                   ],
                 ),
@@ -628,11 +629,51 @@ class _PlayerPageState extends State<PlayerPage> {
           ),
         ),
         const PopupMenuItem(
+          value: 'rotate',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.rotate_right_rounded),
+            title: Text('Rotar 90°'),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'pip',
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.picture_in_picture_alt_rounded),
+            title: Text(app.pipMode ? 'Salir de Mini-reproductor' : 'Mini-reproductor (PiP)'),
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'screenshot',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.camera_alt_rounded),
+            title: Text('Capturar fotograma'),
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'eq',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.equalizer_rounded),
+            title: Text('Ecualizador y sincronización…'),
+          ),
+        ),
+        const PopupMenuItem(
           value: 'sub',
           child: ListTile(
             dense: true,
             leading: Icon(Icons.subtitles_rounded),
             title: Text('Cargar subtítulos…'),
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'stats',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.query_stats_rounded),
+            title: Text('Estadísticas (Ctrl+I)'),
           ),
         ),
         const PopupMenuDivider(),
@@ -667,8 +708,18 @@ class _PlayerPageState extends State<PlayerPage> {
           _ => BoxFit.cover,
         };
         app.setFit(nextFit);
+      case 'rotate':
+        app.rotateVideo();
+      case 'pip':
+        app.togglePipMode();
+      case 'screenshot':
+        app.takeScreenshot();
+      case 'eq':
+        showEqualizerDialog(context, app);
       case 'sub':
         app.pickSubtitle();
+      case 'stats':
+        showStatsDialog(context, app);
       case 'settings':
         showSettingsDialog(context, app);
     }
@@ -695,30 +746,36 @@ class _PlayerPageState extends State<PlayerPage> {
               onSecondaryTapDown: (d) => _showContextMenu(context, d.globalPosition),
               child: app.switchingEngine
                   ? const ColoredBox(color: Colors.black)
-                  : app.isVlcEngine
-                  ? VlcPlayer(
-                      controller: app.vlcController,
-                      backgroundColor: Colors.black,
-                      fit: switch (app.fit) {
-                        BoxFit.contain => VlcVideoFit.contain,
-                        BoxFit.fill => VlcVideoFit.fill,
-                        _ => VlcVideoFit.cover,
-                      },
-                    )
-                  : Video(
-                      controller: app.controller,
-                      controls: NoVideoControls,
-                      fit: app.fit,
-                      subtitleViewConfiguration: SubtitleViewConfiguration(
-                        style: TextStyle(
-                          fontSize: app.subtitleFontSize,
-                          color: Color(app.subtitleTextColor),
-                          backgroundColor: Color(app.subtitleBackgroundColor),
-                          fontWeight: FontWeight.w600,
-                          shadows: const [Shadow(blurRadius: 3, color: Colors.black)],
-                        ),
-                        textAlign: TextAlign.center,
-                        padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
+                  : Transform.flip(
+                      flipX: app.videoFlipH,
+                      child: RotatedBox(
+                        quarterTurns: app.videoRotation ~/ 90,
+                        child: app.isVlcEngine
+                            ? VlcPlayer(
+                                controller: app.vlcController,
+                                backgroundColor: Colors.black,
+                                fit: switch (app.fit) {
+                                  BoxFit.contain => VlcVideoFit.contain,
+                                  BoxFit.fill => VlcVideoFit.fill,
+                                  _ => VlcVideoFit.cover,
+                                },
+                              )
+                            : Video(
+                                controller: app.controller,
+                                controls: NoVideoControls,
+                                fit: app.fit,
+                                subtitleViewConfiguration: SubtitleViewConfiguration(
+                                  style: TextStyle(
+                                    fontSize: app.subtitleFontSize,
+                                    color: Color(app.subtitleTextColor),
+                                    backgroundColor: Color(app.subtitleBackgroundColor),
+                                    fontWeight: FontWeight.w600,
+                                    shadows: const [Shadow(blurRadius: 3, color: Colors.black)],
+                                  ),
+                                  textAlign: TextAlign.center,
+                                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
+                                ),
+                              ),
                       ),
                     ),
             ),
@@ -1164,6 +1221,12 @@ class _PlayerPageState extends State<PlayerPage> {
         selectedIcon: const Icon(Icons.shuffle_on_rounded),
         onPressed: app.toggleShuffle,
       ),
+      IconButton.filledTonal(
+        tooltip: app.pipMode ? 'Salir de Mini-reproductor' : 'Mini-reproductor (PiP)',
+        isSelected: app.pipMode,
+        icon: const Icon(Icons.picture_in_picture_alt_rounded),
+        onPressed: app.togglePipMode,
+      ),
     ];
 
     return Padding(
@@ -1301,12 +1364,12 @@ class _PlayerPageState extends State<PlayerPage> {
     return ListenableBuilder(
       listenable: app,
       builder: (_, __) {
-        final v = app.volume.clamp(0.0, 100.0).toDouble();
+        final v = app.volume.clamp(0.0, 200.0).toDouble();
         return Row(mainAxisSize: MainAxisSize.min, children: [
           IconButton(tooltip: 'Silenciar (M)', icon: swapIcon(volumeIcon(v), reduceMotion: app.reduceMotion), onPressed: app.toggleMute),
           const SizedBox(width: 4),
           SizedBox(width: tier == 0 ? 130 : (tier == 1 ? 90 : 80),
-            child: M3Slider(value: v, max: 100, height: _compact ? 24 : 32,
+            child: M3Slider(value: v, max: 200, height: _compact ? 24 : 32,
               onChanged: (x) { app.setVolume(x); _poke(); },
               labelBuilder: (x) => '${x.round()} %')),
           if (tier == 0) SizedBox(width: 48, child: Text('${v.round()} %',

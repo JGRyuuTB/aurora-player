@@ -103,6 +103,8 @@ jobs:
           $root = (Get-Location).Path
           makensis /V2 "/DVERSION=$v" "/DSRC=$root\build\windows\x64\runner\Release" "/DICON=$root\assets\icon\app_icon.ico" "/DOUT=$root\XLC-M3-Player-Setup.exe" installer\xlc_m3_player.nsi
           if (-not (Test-Path XLC-M3-Player-Setup.exe)) { throw 'No se generó el instalador' }
+          $hash = (Get-FileHash -Path XLC-M3-Player-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  XLC-M3-Player-Setup.exe" | Out-File -Encoding ascii -NoNewline XLC-M3-Player-Setup.exe.sha256
           "version=$v" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
 
       - name: Subir artefacto (instalador)
@@ -120,6 +122,8 @@ jobs:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v{0}', steps.installer.outputs.version) }}
           target_commitish: ${{ github.sha }}
           name: XLC M3 Player ${{ steps.installer.outputs.version }}
-          files: XLC-M3-Player-Setup.exe
+          files: |
+            XLC-M3-Player-Setup.exe
+            XLC-M3-Player-Setup.exe.sha256
           make_latest: true
           fail_on_unmatched_files: true

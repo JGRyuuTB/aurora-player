@@ -16,6 +16,7 @@ import 'pages/player_page.dart';
 import 'pages/playlist_panel.dart';
 import 'pages/settings_page.dart';
 import 'pages/welcome_overlay.dart';
+import 'widgets/player_dialogs.dart';
 import 'widgets/xlc_menu_bar.dart';
 
 /// Lee el acento de Windows ANTES del primer frame y lo guarda en caché,
@@ -384,6 +385,10 @@ class _ShellState extends State<Shell> with WindowListener {
             app.toggleMinimal,
         const SingleActivator(LogicalKeyboardKey.keyP, control: true): () =>
             showSettingsDialog(context, app),
+        const SingleActivator(LogicalKeyboardKey.keyU, control: true): () =>
+            showOpenUrlDialog(context, app),
+        const SingleActivator(LogicalKeyboardKey.keyI, control: true): () =>
+            showStatsDialog(context, app),
         const SingleActivator(LogicalKeyboardKey.keyQ, control: true): () =>
             windowManager.close(),
       };

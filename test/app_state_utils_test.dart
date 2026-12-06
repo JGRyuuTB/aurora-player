@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xlc_m3_player/app_state.dart';
+import 'package:xlc_m3_player/l10n/app_strings.dart';
 import 'package:xlc_m3_player/pages/library_page.dart';
+import 'package:xlc_m3_player/utils/m3u_utils.dart';
 
 void main() {
   group('Utilidades de AppState', () {
@@ -86,6 +88,30 @@ void main() {
         filterMediaByKind(files, LibraryMediaFilter.music),
         ['tema.mp3', 'album.flac'],
       );
+    });
+  });
+
+  group('Listas M3U, URLs de red, EQ e i18n', () {
+    test('parsea y genera listas M3U8 con rutas y URLs', () {
+      const m3u = '#EXTM3U\n#EXTINF:-1,Clip\nclip.mp4\nhttps://example.com/live.m3u8\n';
+      final parsed = parseM3uContent(m3u, baseDir: '/videos');
+      expect(parsed, ['/videos/clip.mp4', 'https://example.com/live.m3u8']);
+      final generated = buildM3uContent(parsed);
+      expect(generated, contains('#EXTM3U'));
+      expect(generated, contains('https://example.com/live.m3u8'));
+    });
+
+    test('detecta URLs de red válidas', () {
+      expect(isNetworkUrl('https://example.com/video.mp4'), isTrue);
+      expect(isNetworkUrl('rtsp://192.168.1.10/stream'), isTrue);
+      expect(isNetworkUrl(r'C:\Videos\clip.mp4'), isFalse);
+    });
+
+    test('ofrece presets de ecualizador de 10 bandas y traducciones', () {
+      expect(kEqPresets['Plano']?.length, 10);
+      expect(kEqPresets['Cine']?.length, 10);
+      expect(AppStrings.of('en').openFile, 'Open file');
+      expect(AppStrings.of('es').openFile, 'Abrir archivo');
     });
   });
 }
